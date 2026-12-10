@@ -1491,8 +1491,8 @@
 }
 
 .invoice-taxable-summary .taxable-amount {
-  justify-content: flex-end;
-  text-align: right;
+  justify-content: center;
+  text-align: center;
 }
 
 .invoice-total-strip {
@@ -2107,7 +2107,7 @@
   }
 
   .invoice-page .invoice-taxable-summary .taxable-amount {
-    text-align: right;
+    text-align: center;
   }
 
   .invoice-page .invoice-charges td.taxable-amount {
