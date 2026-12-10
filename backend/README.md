@@ -65,6 +65,8 @@ Do not commit `.env` or use the example values in production. Serve production t
 - `GET /api/workspace-data` returns the signed-in user's currencies, GST rates, items, shipper records (`customers`), and buyer records.
 - `PUT /api/workspace-data` validates and saves those five collections for the signed-in user.
 
+Invoices are permanently deleted from MongoDB seven days after their creation time by a TTL index. MongoDB processes expired documents asynchronously, so deletion may occur shortly after the seven-day mark.
+
 Workspace data is scoped to the authenticated user's ID. The first successful save initializes that user's document; subsequent saves preserve empty collections as empty. Existing browser settings are imported for the administrator account on first use, then the browser cache is scoped by account.
 
 Users have one of two roles: `user` or `admin`. The configured bootstrap account (default email `admin@gmail.com`) is created as the admin when no admin account exists. Existing admin accounts are preserved across restarts. Regular users cannot change the admin email or password.

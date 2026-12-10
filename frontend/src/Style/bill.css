@@ -2593,6 +2593,11 @@
     font-size: var(--invoice-value-size);
   }
 
+  .invoice-page .customer-address-edit,
+  .invoice-page .invoice-right-address {
+    font-size: calc(var(--invoice-value-size) + 0.75pt);
+  }
+
   .invoice-page .invoice-detail-row {
     grid-template-columns: 25mm minmax(0, 1fr);
     column-gap: calc(3mm + 6px);

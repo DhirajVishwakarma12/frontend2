@@ -243,7 +243,7 @@ const money = (value) =>
 const dateForPrint = (value) => {
   if (!value) return "";
   const [year, month, day] = value.split("-");
-  return year && month && day ? `${day}/${month}/${year}` : value;
+  return year && month && day ? `${month}/${day}/${year}` : value;
 };
 
 function numberToWordsUnderThousand(number) {

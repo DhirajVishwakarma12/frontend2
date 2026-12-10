@@ -7,6 +7,7 @@ const invoiceSchema = new mongoose.Schema({
 }, { timestamps: true, versionKey: false, strict: "throw" });
 
 invoiceSchema.index({ updatedAt: -1 });
+invoiceSchema.index({ createdAt: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60 });
 
 const Invoice = mongoose.models.Invoice || mongoose.model("Invoice", invoiceSchema);
 export default Invoice;

@@ -19,6 +19,22 @@ const formatRate = (value) => {
   return `${groupedWhole}.${fraction || "00"}`;
 };
 
+const normalizeDateInput = (value) => {
+  const rawValue = String(value ?? "").trim();
+  const match = rawValue.match(/^(\d{1,2})[./\s-](\d{1,2})[./\s-](\d{4})$/);
+  if (!match) return rawValue;
+
+  const [, monthText, dayText, yearText] = match;
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const year = Number(yearText);
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth[month - 1]) return rawValue;
+
+  return `${yearText}-${monthText.padStart(2, "0")}-${dayText.padStart(2, "0")}`;
+};
+
 function focusInvoiceField(currentTarget, direction = 1) {
   const previewColumn = currentTarget.closest(".preview-column");
   if (!previewColumn) return;
@@ -443,16 +459,16 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
               ["Port Of Discharge", "portDischarge", form.portDischarge],
               ["Container No.", "containerNo", form.containerNo],
             ].map(([label, field, value]) => <div className={`invoice-detail-row${label === "Vessel / Voy" ? " invoice-vessel-row" : ""}`} key={label}><strong>{label}</strong><span><EditableText value={value} onChange={updateField(field)} error={errors[field]} /></span></div>)}
-            <div className="invoice-detail-row"><strong>Date Of Sailing</strong><span><EditableText value={dateForPrint(form.sailing)} onChange={(value) => updateField("sailing")(value.split("/").reverse().join("-"))} /></span></div>
+            <div className="invoice-detail-row"><strong>Date Of Sailing</strong><span><EditableText value={dateForPrint(form.sailing)} onChange={(value) => updateField("sailing")(normalizeDateInput(value))} /></span></div>
             <div className="invoice-detail-row"><strong>BL No</strong><span><EditableText value={form.blNo} onChange={updateField("blNo")} /></span></div>
-            <div className="invoice-detail-row"><strong>BL Date</strong><span><EditableText value={dateForPrint(form.blDate)} onChange={(value) => updateField("blDate")(value.split("/").reverse().join("-"))} /></span></div>
+            <div className="invoice-detail-row"><strong>BL Date</strong><span><EditableText value={dateForPrint(form.blDate)} onChange={(value) => updateField("blDate")(normalizeDateInput(value))} /></span></div>
           </div>
           <div className="invoice-extra-details">
             <div className="invoice-right-row invoice-buyer-row"><strong>Buyer</strong><span><PartyPicker value={form.customerName} parties={buyers} partyName="Buyer" addressClass="buyer-address-edit" onChange={updateField("customerName")} onSelectParty={onSelectBuyer} error={errors.customerName} /></span></div>
             <EditableText className="invoice-right-address buyer-address-edit" value={form.customerAddress} onChange={updateField("customerAddress")} multiline error={errors.customerAddress} />
             <div className="invoice-gstin-gap" aria-hidden="true" />
             <div className="invoice-invisible-row" aria-hidden="true" />
-            <div className="invoice-right-row invoice-aligned-row"><strong>Invoice Date</strong><span><EditableText value={dateForPrint(form.date)} onChange={(value) => updateField("date")(value.split("/").reverse().join("-"))} error={errors.date} /></span></div>
+            <div className="invoice-right-row invoice-aligned-row"><strong>Invoice Date</strong><span><EditableText value={dateForPrint(form.date)} onChange={(value) => updateField("date")(normalizeDateInput(value))} error={errors.date} /></span></div>
             <div className="invoice-right-row invoice-aligned-row"><strong>Invoice No</strong><span><EditableText value={form.proformaNo} onChange={updateField("proformaNo")} error={errors.proformaNo} /></span></div>
             <div className="invoice-right-row"><strong>Volume</strong><span className="volume-container-value"><EditableText className="volume-value" value={form.volume} onChange={updateField("volume")} numeric error={errors.volume} /><span className="invoice-inline-x">X</span><EditableText className="container-type-value" value={formatContainerType(form.containerType)} onChange={updateField("containerType")} /></span></div>
             <label className="invoice-right-row invoice-document-selector screen-only"><strong>Document</strong><select className="shipping-document-select" value={form.shippingDocumentType || "shippingBill"} onChange={(event) => {
@@ -464,10 +480,10 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
             }}><option value="shippingBill">Shipping Bill</option><option value="boe">BOE</option></select></label>
             {form.shippingDocumentType === "boe" ? <>
               <div className="invoice-right-row invoice-document-field"><strong>BOE No</strong><span><EditableText value={form.boeNo || form.bookingNo} onChange={updateField("boeNo")} /></span></div>
-              <div className="invoice-right-row invoice-document-field"><strong>BOE Date</strong><span><EditableText value={dateForPrint(form.boeDate || form.ltDate)} onChange={(value) => updateField("boeDate")(value.split("/").reverse().join("-"))} /></span></div>
+              <div className="invoice-right-row invoice-document-field"><strong>BOE Date</strong><span><EditableText value={dateForPrint(form.boeDate || form.ltDate)} onChange={(value) => updateField("boeDate")(normalizeDateInput(value))} /></span></div>
             </> : <>
               <div className="invoice-right-row invoice-document-field"><strong>Shipping Bill No</strong><span><EditableText value={form.shippingBillNo || form.blNo} onChange={updateField("shippingBillNo")} /></span></div>
-              <div className="invoice-right-row invoice-document-field invoice-shipping-bill-date"><strong>Shipping Bill Date</strong><span><EditableText value={dateForPrint(form.shippingBillDate || form.ltDate)} onChange={(value) => updateField("shippingBillDate")(value.split("/").reverse().join("-"))} /></span></div>
+              <div className="invoice-right-row invoice-document-field invoice-shipping-bill-date"><strong>Shipping Bill Date</strong><span><EditableText value={dateForPrint(form.shippingBillDate || form.ltDate)} onChange={(value) => updateField("shippingBillDate")(normalizeDateInput(value))} /></span></div>
             </>}
             <div className="invoice-right-row"><strong>Cargo Weight</strong><span><EditableText value={form.cargoWeight} onChange={updateField("cargoWeight")} /></span></div>
             <div className="invoice-right-row"><strong>CBM</strong><span><EditableText value={form.cbm} onChange={updateField("cbm")} /></span></div>
