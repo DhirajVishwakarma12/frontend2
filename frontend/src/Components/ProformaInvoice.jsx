@@ -329,6 +329,65 @@ function downloadBlob(blob, fileName) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function printInvoicePdfBlob(blob) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const frame = document.createElement("iframe");
+    frame.title = "Invoice print";
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.position = "fixed";
+    frame.style.right = "0";
+    frame.style.bottom = "0";
+    frame.style.width = "1px";
+    frame.style.height = "1px";
+    frame.style.border = "0";
+    frame.style.opacity = "0";
+
+    let printStarted = false;
+    let settled = false;
+    const cleanup = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(cleanupTimer);
+      frame.remove();
+      URL.revokeObjectURL(url);
+    };
+    const cleanupTimer = window.setTimeout(() => {
+      if (!printStarted) {
+        cleanup();
+        reject(new Error("The print-ready PDF did not load."));
+        return;
+      }
+      cleanup();
+    }, 5 * 60 * 1000);
+
+    frame.addEventListener("load", () => {
+      const frameWindow = frame.contentWindow;
+      if (!frameWindow || typeof frameWindow.print !== "function") {
+        cleanup();
+        reject(new Error("This browser cannot print the generated invoice PDF."));
+        return;
+      }
+      frameWindow.addEventListener("afterprint", cleanup, { once: true });
+      try {
+        frameWindow.focus();
+        frameWindow.print();
+        printStarted = true;
+        resolve();
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
+    }, { once: true });
+    frame.addEventListener("error", () => {
+      cleanup();
+      reject(new Error("The print-ready PDF could not be loaded."));
+    }, { once: true });
+    frame.src = url;
+    document.body.append(frame);
+  });
+}
+
 function waitForInvoiceImages(invoicePage) {
   return Promise.all(Array.from(invoicePage.querySelectorAll("img")).map((image) => {
     if (image.complete) {
@@ -342,6 +401,147 @@ function waitForInvoiceImages(invoicePage) {
   }));
 }
 
+function getInvoiceCanvasTextStyle(element, documentRef) {
+  const style = documentRef.defaultView.getComputedStyle(element);
+  const fontSize = Number.parseFloat(style.fontSize) || 10;
+  return {
+    fontFamily: style.fontFamily,
+    fontSize,
+    fontWeight: style.fontWeight,
+    fontStyle: style.fontStyle,
+    color: style.color,
+    lineHeight: Number.parseFloat(style.lineHeight) || fontSize * 1.25,
+    letterSpacing: Number.parseFloat(style.letterSpacing) || 0,
+    marginTop: Number.parseFloat(style.marginTop) || 0,
+    marginBottom: Number.parseFloat(style.marginBottom) || 0,
+  };
+}
+
+function createInvoiceContinuationHeader(source, header, titleStyle, detailStyle, invoiceNumber, invoiceDate, scale) {
+  const top = header.top * scale;
+  const left = header.left * scale;
+  const width = header.width * scale;
+  const height = header.height * scale;
+  const titleHeight = Math.max(titleStyle.lineHeight, titleStyle.fontSize * 1.25) * scale;
+  const detailHeight = Math.max(detailStyle.lineHeight, detailStyle.fontSize * 1.25) * scale;
+  const titleMarginTop = titleStyle.marginTop * scale;
+  const titleMarginBottom = titleStyle.marginBottom * scale;
+  const bottomPadding = 2 * 96 / 25.4 * scale;
+  const canvas = document.createElement("canvas");
+  canvas.width = source.width;
+  canvas.height = Math.ceil(top + height + titleMarginTop + titleHeight + titleMarginBottom + detailHeight + bottomPadding);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Could not prepare the continued invoice header.");
+
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(source, left, top, width, height, left, top, width, height);
+
+  const titleY = top + height + titleMarginTop;
+  context.fillStyle = titleStyle.color;
+  context.font = `${titleStyle.fontStyle} ${titleStyle.fontWeight} ${titleStyle.fontSize * scale}px ${titleStyle.fontFamily}`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  if ("letterSpacing" in context) context.letterSpacing = `${titleStyle.letterSpacing * scale}px`;
+  context.fillText("TAX INVOICE - CONTINUED", canvas.width / 2, titleY + titleHeight / 2, width);
+
+  const detailY = titleY + titleHeight + titleMarginBottom + detailHeight / 2;
+  const horizontalPadding = 5 * 96 / 25.4 * scale;
+  context.font = `${detailStyle.fontStyle} ${detailStyle.fontWeight} ${detailStyle.fontSize * scale}px ${detailStyle.fontFamily}`;
+  context.textBaseline = "middle";
+  if ("letterSpacing" in context) context.letterSpacing = `${detailStyle.letterSpacing * scale}px`;
+  context.textAlign = "left";
+  context.fillText(`Invoice No: ${invoiceNumber || "-"}`, left + horizontalPadding, detailY);
+  context.textAlign = "right";
+  context.fillText(`Invoice Date: ${invoiceDate || "-"}`, left + width - horizontalPadding, detailY);
+
+  return canvas;
+}
+
+function drawInvoiceWatermark(context, width, height, watermark, scale) {
+  if (!watermark?.text) return;
+  context.save();
+  context.translate(width / 2, height / 2);
+  context.rotate(-32 * Math.PI / 180);
+  context.globalAlpha = 0.065;
+  context.fillStyle = watermark.style.color;
+  context.font = `${watermark.style.fontStyle} ${watermark.style.fontWeight} ${watermark.style.fontSize * scale}px ${watermark.style.fontFamily}`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  if ("letterSpacing" in context) context.letterSpacing = `${watermark.style.letterSpacing * scale}px`;
+  context.fillText(watermark.text, 0, 0, width * 0.9);
+  context.restore();
+}
+
+function sumInvoiceRowHeights(rowHeights, startIndex, endIndex) {
+  return rowHeights.slice(startIndex, endIndex).reduce((total, height) => total + height, 0);
+}
+
+function paginateInvoiceContinuationRows(rowHeights, regularCapacity, finalCapacity, firstIndex) {
+  for (let pageCount = 1; pageCount <= rowHeights.length; pageCount += 1) {
+    const capacities = [
+      ...Array.from({ length: pageCount - 1 }, () => regularCapacity),
+      finalCapacity,
+    ];
+    const pages = [];
+    let startIndex = 0;
+    let failed = false;
+
+    for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
+      const isFinalPage = pageIndex === pageCount - 1;
+      const remainingHeight = sumInvoiceRowHeights(rowHeights, startIndex, rowHeights.length);
+      if (isFinalPage) {
+        if (remainingHeight > capacities[pageIndex]) {
+          failed = true;
+          break;
+        }
+        pages.push({
+          startIndex: firstIndex + startIndex,
+          endIndex: firstIndex + rowHeights.length,
+          includesFooter: true,
+        });
+        startIndex = rowHeights.length;
+        break;
+      }
+
+      const futureCapacity = capacities.slice(pageIndex + 1).reduce((total, value) => total + value, 0);
+      const pagesRemaining = pageCount - pageIndex;
+      const targetHeight = remainingHeight / pagesRemaining;
+      let bestEndIndex = -1;
+      let bestDifference = Infinity;
+      let currentHeight = 0;
+
+      for (let endIndex = startIndex + 1; endIndex <= rowHeights.length; endIndex += 1) {
+        currentHeight += rowHeights[endIndex - 1];
+        if (currentHeight > capacities[pageIndex]) break;
+        const rowsLeft = rowHeights.length - endIndex;
+        const pagesLeft = pageCount - pageIndex - 1;
+        if (rowsLeft < pagesLeft || sumInvoiceRowHeights(rowHeights, endIndex, rowHeights.length) > futureCapacity) continue;
+        const difference = Math.abs(currentHeight - targetHeight);
+        if (difference < bestDifference) {
+          bestDifference = difference;
+          bestEndIndex = endIndex;
+        }
+      }
+
+      if (bestEndIndex < 0) {
+        failed = true;
+        break;
+      }
+      pages.push({
+        startIndex: firstIndex + startIndex,
+        endIndex: firstIndex + bestEndIndex,
+        includesFooter: false,
+      });
+      startIndex = bestEndIndex;
+    }
+
+    if (!failed && startIndex === rowHeights.length) return pages;
+  }
+
+  throw new RangeError("Invoice rows and totals cannot fit on A4 pages at the current print dimensions.");
+}
+
 async function createInvoicePdfBlob(invoicePages, title, html2canvas, jsPDF) {
   const pages = Array.from(invoicePages);
   if (!pages.length) throw new Error("The invoice preview is not available.");
@@ -349,14 +549,23 @@ async function createInvoicePdfBlob(invoicePages, title, html2canvas, jsPDF) {
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
   const canvasWidth = pageWidth * 96 / 25.4;
+  const bottomMarginMm = 5;
   pdf.setProperties({ title });
-  let hasPdfPage = false;
+  const renderedPageImages = [];
 
-  for (const invoicePage of pages) {
+  for (const [pageIndex, invoicePage] of pages.entries()) {
     let clonedPageWidth = 0;
     let chargeRowRanges = [];
     let tableHeaderRange = null;
+    let tableRange = null;
+    let tableColumnRanges = [];
     let footerRange = null;
+    let companyHeaderRange = null;
+    let titleStyle = null;
+    let detailStyle = null;
+    let invoiceNumber = "";
+    let invoiceDate = "";
+    let watermark = null;
     const canvas = await html2canvas(invoicePage, {
       scale: 2,
       width: canvasWidth,
@@ -372,32 +581,63 @@ async function createInvoicePdfBlob(invoicePages, title, html2canvas, jsPDF) {
             if (media.startsWith("screen")) rule.media.mediaText = "not all";
           });
         });
-        const clonedInvoicePage = clonedDocument.querySelectorAll(".invoice-page")[pages.indexOf(invoicePage)];
+        const clonedInvoicePage = clonedDocument.querySelectorAll(".invoice-page")[pageIndex];
         if (!clonedInvoicePage) return;
-        const pageTop = clonedInvoicePage.getBoundingClientRect().top;
-        clonedPageWidth = clonedInvoicePage.getBoundingClientRect().width;
+        const pageRect = clonedInvoicePage.getBoundingClientRect();
+        const getRange = (element) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            top: rect.top - pageRect.top,
+            bottom: rect.bottom - pageRect.top,
+            left: rect.left - pageRect.left,
+            right: rect.right - pageRect.left,
+            width: rect.width,
+            height: rect.height,
+          };
+        };
+        clonedPageWidth = pageRect.width;
         chargeRowRanges = Array.from(clonedInvoicePage.querySelectorAll(".invoice-charges tbody tr"))
-          .map((row) => {
-            const rect = row.getBoundingClientRect();
-            return {
-              top: rect.top - pageTop,
-              bottom: rect.bottom - pageTop,
-            };
-          })
+          .map((row) => getRange(row))
           .filter((range) => range.bottom > range.top);
-        const header = clonedInvoicePage.querySelector(".invoice-charges thead");
-        if (header) {
-          const rect = header.getBoundingClientRect();
-          tableHeaderRange = { top: rect.top - pageTop, bottom: rect.bottom - pageTop };
-        }
+        const table = clonedInvoicePage.querySelector(".invoice-charges");
+        const tableHeader = table?.querySelector("thead");
+        const firstVisibleRow = Array.from(table?.querySelectorAll("tbody tr") || [])
+          .find((row) => row.getBoundingClientRect().height > 0);
         const footer = clonedInvoicePage.querySelector(".invoice-print-footer");
-        if (footer) {
-          const rect = footer.getBoundingClientRect();
-          footerRange = { top: rect.top - pageTop, bottom: rect.bottom - pageTop };
+        const companyHeader = clonedInvoicePage.querySelector(".invoice-header");
+        const invoiceTitle = clonedInvoicePage.querySelector(".invoice-title");
+        const watermarkElement = clonedInvoicePage.querySelector(".invoice-company-watermark");
+        if (table) tableRange = getRange(table);
+        if (tableHeader) tableHeaderRange = getRange(tableHeader);
+        if (firstVisibleRow) {
+          tableColumnRanges = Array.from(firstVisibleRow.querySelectorAll("td")).map((cell) => getRange(cell));
+        }
+        if (footer) footerRange = getRange(footer);
+        if (companyHeader) companyHeaderRange = getRange(companyHeader);
+        if (invoiceTitle) titleStyle = getInvoiceCanvasTextStyle(invoiceTitle, clonedDocument);
+        const detailRow = clonedInvoicePage.querySelector(".invoice-right-row");
+        if (detailRow) detailStyle = getInvoiceCanvasTextStyle(detailRow, clonedDocument);
+        const invoiceField = (label) => {
+          const row = Array.from(clonedInvoicePage.querySelectorAll(".invoice-right-row"))
+            .find((element) => element.querySelector("strong")?.textContent.trim() === label);
+          return row?.querySelector("span")?.innerText.trim() || "";
+        };
+        invoiceNumber = invoiceField("Invoice No");
+        invoiceDate = invoiceField("Invoice Date");
+        if (watermarkElement) {
+          watermark = {
+            text: watermarkElement.textContent.trim(),
+            style: getInvoiceCanvasTextStyle(watermarkElement, clonedDocument),
+          };
+          watermarkElement.style.visibility = "hidden";
         }
       },
     });
     if (!canvas.width || !canvas.height || !clonedPageWidth) throw new Error("The invoice preview could not be rendered.");
+    if (!tableHeaderRange || !tableRange || !footerRange || !companyHeaderRange || !titleStyle || !detailStyle) {
+      throw new Error("The invoice preview is missing layout details required for pagination.");
+    }
+
     const scale = pageWidth / canvas.width;
     const pageSliceHeight = Math.floor(pageHeight / scale);
     if (pageSliceHeight < 1) throw new Error("The invoice preview is too large to paginate.");
@@ -406,97 +646,186 @@ async function createInvoicePdfBlob(invoicePages, title, html2canvas, jsPDF) {
       top: range.top * canvasScale,
       bottom: range.bottom * canvasScale,
     }));
-    const headerTop = tableHeaderRange ? tableHeaderRange.top * canvasScale : 0;
-    const headerHeight = tableHeaderRange ? (tableHeaderRange.bottom - tableHeaderRange.top) * canvasScale : 0;
-    const footerTop = footerRange ? footerRange.top * canvasScale : 0;
-    const footerBottom = footerRange ? footerRange.bottom * canvasScale : 0;
+    const rowHeights = rowRanges.map((range, index) =>
+      (rowRanges[index + 1]?.top || range.bottom) - range.top);
+    const headerTop = tableHeaderRange.top * canvasScale;
+    const headerHeight = tableHeaderRange.height * canvasScale;
+    const footerTop = footerRange.top * canvasScale;
+    const footerHeight = footerRange.height * canvasScale;
+    const bottomMargin = bottomMarginMm * 96 / 25.4 * canvasScale;
+    const continuationHeader = createInvoiceContinuationHeader(
+      canvas,
+      companyHeaderRange,
+      titleStyle,
+      detailStyle,
+      invoiceNumber,
+      invoiceDate,
+      canvasScale,
+    );
+    const firstPageStart = rowRanges[0]?.top || headerTop + headerHeight;
+    const firstPageCapacity = pageSliceHeight - firstPageStart - bottomMargin;
+    const firstPageFinalCapacity = firstPageCapacity - footerHeight;
+    let pageLayouts;
 
-    for (let sourceY = 0; sourceY < canvas.height;) {
-      const repeatsTableHeader = sourceY > 0 && headerHeight > 0
-        && rowRanges.some((range) => range.bottom > sourceY);
-      const repeatedHeaderHeight = repeatsTableHeader ? headerHeight : 0;
-      const maxSourceY = Math.min(canvas.height, sourceY + pageSliceHeight - repeatedHeaderHeight);
-      const remainingRows = rowRanges.filter((range) => range.bottom > sourceY);
-      const rowsThatFit = remainingRows.filter((range) => range.bottom <= maxSourceY);
-      const allRemainingRowsFit = remainingRows.length > 0
-        && rowsThatFit.length === remainingRows.length;
-      const lastCompleteRow = rowsThatFit[rowsThatFit.length - 1];
-      let nextSourceY = lastCompleteRow ? lastCompleteRow.bottom : maxSourceY;
-      const includesFooter = allRemainingRowsFit
-        && footerBottom > 0
-        && footerBottom <= maxSourceY;
-      if (includesFooter) {
-        nextSourceY = footerBottom;
-      } else if (allRemainingRowsFit && footerBottom > maxSourceY) {
-        const availableHeight = pageSliceHeight - repeatedHeaderHeight;
-        const finalPageStart = remainingRows.find((range) =>
-          footerBottom - range.top <= availableHeight);
-        const precedingRow = finalPageStart && remainingRows
-          .filter((range) => range.bottom <= finalPageStart.top)
-          .pop();
-        if (precedingRow && precedingRow.bottom > sourceY) {
-          nextSourceY = precedingRow.bottom;
-        }
+    if (rowHeights.length <= 10 && sumInvoiceRowHeights(rowHeights, 0, rowHeights.length) <= firstPageFinalCapacity) {
+      pageLayouts = [{ startIndex: 0, endIndex: rowHeights.length, includesFooter: true }];
+    } else {
+      const maxFirstPageRows = rowHeights.length > 10 ? 10 : rowHeights.length;
+      let firstPageEnd = 0;
+      while (
+        firstPageEnd < maxFirstPageRows
+        && sumInvoiceRowHeights(rowHeights, 0, firstPageEnd + 1) <= firstPageCapacity
+      ) {
+        firstPageEnd += 1;
       }
-      if (footerTop > sourceY && footerTop < nextSourceY && nextSourceY < footerBottom) {
-        nextSourceY = footerTop;
+      if (rowHeights.length > 10 && firstPageEnd === 0) {
+        throw new RangeError("An invoice item row is too tall to fit on the first A4 page.");
       }
-      if (nextSourceY <= sourceY) nextSourceY = maxSourceY;
-      const sliceHeight = nextSourceY - sourceY;
+      pageLayouts = [{
+        startIndex: 0,
+        endIndex: firstPageEnd,
+        includesFooter: false,
+      }];
+      if (firstPageEnd < rowHeights.length) {
+        const continuationCapacity = pageSliceHeight - continuationHeader.height - headerHeight - bottomMargin;
+        const finalCapacity = continuationCapacity - footerHeight;
+        pageLayouts.push(...paginateInvoiceContinuationRows(
+          rowHeights.slice(firstPageEnd),
+          continuationCapacity,
+          finalCapacity,
+          firstPageEnd,
+        ));
+      } else {
+        pageLayouts.push({
+          startIndex: firstPageEnd,
+          endIndex: firstPageEnd,
+          includesFooter: true,
+        });
+      }
+    }
+
+    if (pageLayouts.length === 1 && canvas.height <= pageSliceHeight) {
       const pageCanvas = document.createElement("canvas");
       pageCanvas.width = canvas.width;
-      pageCanvas.height = sliceHeight + repeatedHeaderHeight;
+      pageCanvas.height = canvas.height;
       const context = pageCanvas.getContext("2d");
       if (!context) throw new Error("Could not prepare an invoice PDF page.");
-      if (repeatsTableHeader) {
-        context.drawImage(
-          canvas,
-          0,
-          headerTop,
-          canvas.width,
-          headerHeight,
-          0,
-          0,
-          canvas.width,
-          headerHeight,
-        );
-      }
-      context.drawImage(
-        canvas,
-        0,
-        sourceY,
-        canvas.width,
-        sliceHeight,
-        0,
-        repeatedHeaderHeight,
-        canvas.width,
-        sliceHeight,
-      );
-
-      if (hasPdfPage) pdf.addPage();
-      pdf.addImage(
-        pageCanvas.toDataURL("image/jpeg", 0.96),
-        "JPEG",
-        0,
-        0,
-        pageWidth,
-        (sliceHeight + repeatedHeaderHeight) * scale,
-        undefined,
-        "FAST",
-      );
+      drawInvoiceWatermark(context, pageCanvas.width, pageCanvas.height, watermark, canvasScale);
+      context.drawImage(canvas, 0, 0);
+      renderedPageImages.push(pageCanvas.toDataURL("image/jpeg", 0.96));
       pageCanvas.width = 0;
       pageCanvas.height = 0;
-      hasPdfPage = true;
-      if (includesFooter) break;
-      sourceY = nextSourceY;
+    } else {
+      for (const [layoutIndex, layout] of pageLayouts.entries()) {
+        const pageCanvas = document.createElement("canvas");
+        pageCanvas.width = canvas.width;
+        pageCanvas.height = pageSliceHeight;
+        const context = pageCanvas.getContext("2d");
+        if (!context) throw new Error("Could not prepare an invoice PDF page.");
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+        drawInvoiceWatermark(context, pageCanvas.width, pageCanvas.height, watermark, canvasScale);
+
+        let tableBottom;
+        if (layoutIndex === 0) {
+          const contentBottom = layout.endIndex > layout.startIndex
+            ? rowRanges[layout.endIndex - 1].bottom
+            : headerTop + headerHeight;
+          context.drawImage(canvas, 0, 0, canvas.width, contentBottom, 0, 0, canvas.width, contentBottom);
+          tableBottom = contentBottom;
+        } else {
+          context.drawImage(continuationHeader, 0, 0);
+          let rowDestinationTop = continuationHeader.height;
+          if (layout.endIndex > layout.startIndex) {
+            context.drawImage(
+              canvas,
+              0,
+              headerTop,
+              canvas.width,
+              headerHeight,
+              0,
+              rowDestinationTop,
+              canvas.width,
+              headerHeight,
+            );
+            rowDestinationTop += headerHeight;
+            const firstRow = rowRanges[layout.startIndex];
+            const lastRow = rowRanges[layout.endIndex - 1];
+            const rowHeight = lastRow.bottom - firstRow.top;
+            context.drawImage(
+              canvas,
+              0,
+              firstRow.top,
+              canvas.width,
+              rowHeight,
+              0,
+              rowDestinationTop,
+              canvas.width,
+              rowHeight,
+            );
+            rowDestinationTop += rowHeight;
+          }
+          tableBottom = rowDestinationTop;
+        }
+
+        const footerDestinationTop = pageSliceHeight - bottomMargin - footerHeight;
+        const tableLeft = tableRange.left * canvasScale;
+        const tableRight = (tableRange.left + tableRange.width) * canvasScale;
+        if (layout.endIndex > layout.startIndex) {
+          context.save();
+          context.strokeStyle = "#666666";
+          context.lineWidth = Math.max(1, canvasScale);
+          context.beginPath();
+          if (layout.includesFooter) {
+            tableColumnRanges.forEach((range) => {
+              const x = range.left * canvasScale;
+              context.moveTo(x, tableBottom);
+              context.lineTo(x, footerDestinationTop);
+            });
+            context.moveTo(tableRight, tableBottom);
+            context.lineTo(tableRight, footerDestinationTop);
+          } else {
+            context.moveTo(tableLeft, tableBottom);
+            context.lineTo(tableRight, tableBottom);
+          }
+          context.stroke();
+          context.restore();
+        }
+        if (layout.includesFooter) {
+          context.drawImage(
+            canvas,
+            0,
+            footerTop,
+            canvas.width,
+            footerHeight,
+            0,
+            footerDestinationTop,
+            canvas.width,
+            footerHeight,
+          );
+        }
+        renderedPageImages.push(pageCanvas.toDataURL("image/jpeg", 0.96));
+        pageCanvas.width = 0;
+        pageCanvas.height = 0;
+      }
+      continuationHeader.width = 0;
+      continuationHeader.height = 0;
     }
 
     canvas.width = 0;
     canvas.height = 0;
   }
 
-  const blob = pdf.output("blob");
-  return blob;
+  renderedPageImages.forEach((image, index) => {
+    if (index > 0) pdf.addPage();
+    pdf.addImage(image, "JPEG", 0, 0, pageWidth, pageHeight, undefined, "FAST");
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(7);
+    pdf.setTextColor(72, 79, 85);
+    pdf.text(`Page ${index + 1} of ${renderedPageImages.length}`, pageWidth - 5, pageHeight - 2, { align: "right" });
+  });
+
+  return pdf.output("blob");
 }
 
 function normalizeInvoiceNumber(value) {
@@ -953,7 +1282,7 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
     if (printInProgressRef.current || exportingInvoices) return;
     if (!validate()) return;
     printInProgressRef.current = true;
-    setInvoicePrintStatus("Saving invoice and preparing the print dialog…");
+    setInvoicePrintStatus("Saving invoice and preparing the print-ready PDF…");
     setInvoiceSaveError("");
     try {
       const { invoices } = await getInvoices();
@@ -975,14 +1304,23 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
         setActiveInvoiceId(savedInvoiceId);
         setInvoiceReady(true);
       }
-      setInvoicePrintStatus("Invoice saved. Opening print dialog…");
-      await new Promise((resolve) => {
-        window.requestAnimationFrame(() => window.requestAnimationFrame(resolve));
-      });
-      window.print();
+      setInvoicePrintStatus("Invoice saved. Preparing the print dialog…");
+      if (document.fonts?.ready) await document.fonts.ready;
+      await new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
+      const invoicePages = Array.from(document.querySelectorAll(".invoice-page"));
+      if (!invoicePages.length) throw new Error("The invoice preview is not available.");
+      await Promise.all(invoicePages.map(waitForInvoiceImages));
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import("html2canvas"),
+        import("jspdf"),
+      ]);
+      const fileName = invoiceFileName({ form, charges }, 0);
+      const pdfBlob = await createInvoicePdfBlob(invoicePages, fileName, html2canvas, jsPDF);
+      setInvoicePrintStatus("Opening the print dialog…");
+      await printInvoicePdfBlob(pdfBlob);
     } catch (error) {
-      console.error("Invoice could not be saved before printing.", error);
-      setInvoiceSaveError(`Invoice could not be saved: ${error.message}`);
+      console.error("Invoice could not be prepared for printing.", error);
+      setInvoiceSaveError(`Invoice could not be prepared for printing: ${error.message}`);
     } finally {
       printInProgressRef.current = false;
       setInvoicePrintStatus("");

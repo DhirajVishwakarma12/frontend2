@@ -1460,7 +1460,6 @@
   grid-template-columns: 4.5% 25.5% 6.2% 5.7% 6.5% 8.1% 8.8% repeat(4, 6.1%) 10.3%;
   min-height: 6mm;
   border: 1px solid #666;
-  border-top: 0;
 }
 
 .invoice-taxable-summary.interstate {
@@ -2311,19 +2310,7 @@
     z-index: 1;
     isolation: isolate;
     background: #fff;
-    border-top: 0;
-  }
-
-  .invoice-page .invoice-taxable-summary::before {
-    position: absolute;
-    z-index: 2;
-    top: 0;
-    right: 0;
-    left: 0;
-    height: 1px;
-    background: #666;
-    content: "";
-    pointer-events: none;
+    border-top: 1px solid #666;
   }
 
   .invoice-page .invoice-taxable-summary-lines {
