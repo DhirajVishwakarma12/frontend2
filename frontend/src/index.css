@@ -7,3 +7,19 @@ html, body, #root {
 body {
   min-height: 100vh;
 }
+
+.network-status-alert {
+  position: fixed;
+  z-index: 10000;
+  top: 12px;
+  left: 50%;
+  max-width: calc(100vw - 24px);
+  padding: 10px 16px;
+  transform: translateX(-50%);
+  border-radius: 6px;
+  color: #fff;
+  background: #b42318;
+  font: 600 14px/1.4 Arial, Helvetica, sans-serif;
+  text-align: center;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .2);
+}

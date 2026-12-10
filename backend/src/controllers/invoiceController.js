@@ -123,3 +123,15 @@ export async function updateInvoice(request, response, next) {
     return next(error);
   }
 }
+
+export async function deleteInvoice(request, response, next) {
+  try {
+    const { invoiceId } = request.params;
+    if (!mongoose.isValidObjectId(invoiceId)) return response.status(400).json({ message: "Invalid invoice ID." });
+    const invoice = await Invoice.findByIdAndDelete(invoiceId);
+    if (!invoice) return response.status(404).json({ message: "Invoice not found." });
+    return response.json({ success: true });
+  } catch (error) {
+    return next(error);
+  }
+}

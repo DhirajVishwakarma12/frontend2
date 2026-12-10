@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createUser, getUsers, resetUserPassword, updateUserEmail } from "../services/admin.js";
-import { getInvoices } from "../services/invoices.js";
+import { deleteInvoice, getInvoices } from "../services/invoices.js";
 import { changeAdminEmail, changeAdminPassword } from "../services/auth.js";
 import "../Style/admin-dashboard.css";
 
@@ -30,6 +30,8 @@ export default function AdminDashboard({ user, onLogout, onOpenInvoice, onUserUp
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [deletingInvoiceId, setDeletingInvoiceId] = useState(null);
+  const [invoiceDeleteError, setInvoiceDeleteError] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newAdminPassword, setNewAdminPassword] = useState("");
   const [accountStatus, setAccountStatus] = useState("");
@@ -98,6 +100,22 @@ export default function AdminDashboard({ user, onLogout, onOpenInvoice, onUserUp
       setStatuses((current) => ({ ...current, [account.id]: "Password reset" }));
     } catch (error) {
       setStatuses((current) => ({ ...current, [account.id]: error.message }));
+    }
+  };
+
+  const removeInvoice = async (invoice) => {
+    const invoiceNumber = invoice.form?.proformaNo || "Untitled invoice";
+    if (!window.confirm(`Delete invoice "${invoiceNumber}"? This action cannot be undone.`)) return;
+
+    setDeletingInvoiceId(invoice.id);
+    setInvoiceDeleteError("");
+    try {
+      await deleteInvoice(invoice.id);
+      setInvoices((current) => current.filter((entry) => entry.id !== invoice.id));
+    } catch (error) {
+      setInvoiceDeleteError(error.message);
+    } finally {
+      setDeletingInvoiceId(null);
     }
   };
 
@@ -177,9 +195,10 @@ export default function AdminDashboard({ user, onLogout, onOpenInvoice, onUserUp
           <div><h2>All invoices</h2><p>Invoices from every user account.</p></div>
           <input aria-label="Search invoices" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search invoice, customer, or user" />
         </div>
+        {invoiceDeleteError && <div className="admin-alert" role="alert">{invoiceDeleteError}</div>}
         <div className="admin-table-wrap">
           <table className="admin-table">
-            <thead><tr><th>Invoice</th><th>Buyer</th><th>Owner</th><th>Updated</th><th>Total (INR)</th><th /></tr></thead>
+            <thead><tr><th>Invoice</th><th>Buyer</th><th>Owner</th><th>Updated</th><th>Total (INR)</th><th>Actions</th></tr></thead>
             <tbody>
               {filteredInvoices.map((invoice) => <tr key={invoice.id}>
                 <td>{invoice.form?.proformaNo || "Untitled invoice"}</td>
@@ -187,7 +206,10 @@ export default function AdminDashboard({ user, onLogout, onOpenInvoice, onUserUp
                 <td>{invoice.owner?.email || "—"}</td>
                 <td>{dateLabel(invoice.updatedAt)}</td>
                 <td className="admin-money">₹ {money(invoiceTotal(invoice))}</td>
-                <td><button type="button" className="admin-button admin-button-dark" onClick={() => onOpenInvoice(invoice.id)}>Open</button></td>
+                <td><div className="admin-invoice-actions">
+                  <button type="button" className="admin-button admin-button-dark" onClick={() => onOpenInvoice(invoice.id)}>Open</button>
+                  <button type="button" className="admin-button admin-button-danger" disabled={deletingInvoiceId !== null} onClick={() => removeInvoice(invoice)}>{deletingInvoiceId === invoice.id ? "Deleting…" : "Delete"}</button>
+                </div></td>
               </tr>)}
               {filteredInvoices.length === 0 && <tr><td colSpan="6" className="admin-empty">{invoices.length ? "No invoices match your search." : "No saved invoices yet."}</td></tr>}
             </tbody>

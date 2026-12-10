@@ -16,10 +16,24 @@ function App() {
   const [invoiceId, setInvoiceId] = useState(null);
   const [adminDashboardOpen, setAdminDashboardOpen] = useState(false);
   const [returnToAdminDashboard, setReturnToAdminDashboard] = useState(false);
+  const [isOnline, setIsOnline] = useState(() => (
+    typeof navigator === "undefined" || navigator.onLine
+  ));
   const finishIntro = useCallback(() => setShowIntro(false), []);
   const title = "Proforma Invoice | IET LOGISTICS PRIVATE LTD";
   const description = "Review, edit, and print proforma invoices from IET LOGISTICS PRIVATE LTD.";
   const isAdmin = String(currentUser?.role || "").trim().toLowerCase() === "admin";
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
 
   useEffect(() => {
     if (showIntro) return undefined;
@@ -89,6 +103,9 @@ function App() {
 
   return (
     <>
+      {!isOnline && <div className="network-status-alert" role="alert">
+        No internet connection. Please check your network and try again.
+      </div>}
       <title>{title}</title>
       <meta name="description" content={description} />
       <meta property="og:title" content={title} />

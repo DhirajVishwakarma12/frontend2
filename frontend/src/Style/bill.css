@@ -765,7 +765,7 @@
 .invoice-company-details h1 {
   width: 100%;
   margin: 0 0 1mm;
-  font-size: 12pt;
+  font-size: 15pt;
   font-weight: 700;
   line-height: 1.1;
 }
@@ -863,6 +863,13 @@
 
 .invoice-gstin-gap {
   min-height: 2mm;
+}
+
+.invoice-invisible-row {
+  min-height: 4.8mm;
+  height: 4.8mm;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 
@@ -1210,7 +1217,7 @@
 .invoice-charges td.taxable-amount,
 .invoice-tax-summary th.taxable-amount,
 .invoice-tax-summary td.taxable-amount {
-  text-align: right;
+  text-align: center;
 }
 
 .invoice-tax-summary th.taxable-amount,
@@ -2097,6 +2104,15 @@
 }
 
 @media print {
+  .invoice-page .invoice-gstin-gap {
+    min-height: 0.1mm;
+  }
+
+  .invoice-page .invoice-gstin-row {
+    position: relative;
+    top: -1.5mm;
+  }
+
   .invoice-page .invoice-charges td,
   .invoice-page .invoice-tax-summary td {
     text-align: center;
@@ -2380,7 +2396,7 @@
   .invoice-page.compact-invoice .invoice-charges th,
   .invoice-page.compact-invoice .invoice-charges td {
     padding: 1px 1.5px;
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .invoice-page.compact-invoice .invoice-tax-summary th,
@@ -2411,7 +2427,7 @@
   }
 
   .invoice-page.compact-invoice .invoice-charges thead th {
-    font-size: 10px !important;
+    font-size: 11px !important;
   }
 
   .invoice-page .invoice-charges {
@@ -2550,6 +2566,10 @@
     height: 7mm !important;
   }
 
+  .invoice-page:not(.invoice-multipage) .invoice-charges tbody tr td {
+    height: 5.5mm !important;
+  }
+
   .invoice-page .invoice-charges tbody tr.invoice-currency-row .invoice-fx-entry {
     display: block !important;
     margin-top: 1px;
@@ -2597,11 +2617,11 @@
   .invoice-page .customer-address-edit {
     margin-left: calc(28mm + 6px);
     margin-right: 4mm;
-    margin-bottom: .5mm;
+    margin-bottom: 0;
     width: calc(100% - 28mm - 6px - 4mm);
     min-width: 0;
     max-width: 100%;
-    min-height: 12mm;
+    min-height: 10mm;
     height: auto;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -2610,18 +2630,14 @@
   .invoice-page .invoice-right-address {
     margin-left: calc(27mm + 6px);
     margin-right: 4mm;
-    margin-bottom: .5mm;
+    margin-bottom: 0;
     width: calc(100% - 27mm - 6px - 4mm);
     min-width: 0;
     max-width: 100%;
-    min-height: 12mm;
+    min-height: 10mm;
     height: auto;
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-
-  .invoice-page .invoice-right-address.buyer-address-edit {
-    margin-bottom: .5mm;
   }
 
   .invoice-page .invoice-right-row > .volume-container-value {
@@ -2657,7 +2673,7 @@
   .invoice-page.compact-invoice .invoice-charges .direct-editable,
   .invoice-page.compact-invoice .invoice-charges .direct-editable-input,
   .invoice-page.compact-invoice .invoice-charges .description-print-text {
-    font-size: 9px !important;
+    font-size: 10px !important;
     line-height: 1.1;
   }
 
@@ -2687,7 +2703,7 @@
   .invoice-page.compact-invoice .invoice-bank-sign .bank-print-row,
   .invoice-page.compact-invoice .invoice-currency-note,
   .invoice-page.compact-invoice .invoice-exchange-rate {
-    font-size: 8.25pt;
+    font-size: 8.5pt;
   }
 
   .invoice-page.compact-invoice .invoice-taxable-label,

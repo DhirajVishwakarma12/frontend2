@@ -54,6 +54,15 @@
   background: #23434b;
 }
 
+.admin-button-danger {
+  color: #fff;
+  background: #b42318;
+}
+
+.admin-button-danger:hover {
+  background: #8f1c13;
+}
+
 .admin-dashboard-header p,
 .admin-section-heading p {
   margin: 0;
@@ -196,6 +205,11 @@
 .admin-money {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.admin-invoice-actions {
+  display: flex;
+  gap: 6px;
 }
 
 .admin-empty,
