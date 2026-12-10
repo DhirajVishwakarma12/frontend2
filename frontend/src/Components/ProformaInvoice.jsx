@@ -4,7 +4,6 @@ import PreviewPage from "./previwpage.jsx";
 import CurrencyPage from "../pages/currency.jsx";
 import RatePage from "../pages/RatePage.jsx";
 import ItemsPage from "../pages/ItemsPage.jsx";
-import PlaceOfSupplyPage, { STATES } from "../pages/PlaceOfSupplyPage.jsx";
 import CustomersPage from "../pages/CustomersPage.jsx";
 import { loadWorkspaceData, saveWorkspaceData } from "../services/workspaceData.js";
 import { createInvoice, getInvoice, getInvoices, saveInvoice } from "../services/invoices.js";
@@ -38,15 +37,13 @@ const getCurrentDate = () => {
 const INITIAL_FORM = {
   proformaNo: "",
   blNo: "",
+  blDate: "",
   customerName: "",
   customerGstin: "",
   customerAddress: "",
-  consigneeName: "",
-  consigneeAddress: "",
-  placeOfSupply: "",
-  placeOfSupplyCode: "",
   bookingNo: "",
   shipper: "",
+  shipperAddress: "",
   portLoading: "",
   portDischarge: "",
   placeDelivery: "",
@@ -71,12 +68,13 @@ const INITIAL_FORM = {
 
 function normalizeInvoiceForm(form) {
   const savedForm = form || {};
+  const { consigneeName, consigneeAddress, ...savedFields } = savedForm;
   const isLegacyInvoice = !savedForm.shippingDocumentType;
   return {
     ...INITIAL_FORM,
-    ...savedForm,
-    consigneeName: savedForm.consigneeName || (isLegacyInvoice ? savedForm.customerName : "") || "",
-    consigneeAddress: savedForm.consigneeAddress || (isLegacyInvoice ? savedForm.customerAddress : "") || "",
+    ...savedFields,
+    shipper: savedForm.shipper || consigneeName || (isLegacyInvoice ? savedForm.customerName : "") || "",
+    shipperAddress: savedForm.shipperAddress || consigneeAddress || (isLegacyInvoice ? savedForm.customerAddress : "") || "",
     vesselVoyage: savedForm.vesselVoyage || [savedForm.vessel, savedForm.voyage].filter(Boolean).join(" "),
     shippingDocumentType: savedForm.shippingDocumentType || "shippingBill",
   };
@@ -92,8 +90,10 @@ const createNewInvoiceForm = () => {
   };
 };
 
-const createEmptyCharge = () => [{
-  id: Date.now(),
+let nextEmptyChargeId = 0;
+
+const createEmptyChargeRow = () => ({
+  id: `new-${Date.now()}-${nextEmptyChargeId++}`,
   description: "",
   sac: "",
   qty: "1",
@@ -101,7 +101,16 @@ const createEmptyCharge = () => [{
   currency: "INR",
   exchangeRate: "1",
   gstRate: "18",
-}];
+});
+
+const createEmptyCharge = () => [createEmptyChargeRow()];
+const MAX_CHARGE_ROWS = 200;
+
+const ensureChargeRow = (rows = []) => rows.length ? rows : createEmptyCharge();
+
+const isEmptyCharge = (row) => !String(row.description || "").trim()
+  && !String(row.sac || "").trim()
+  && (!String(row.rateText ?? row.rate ?? "").trim() || Number(row.rateText ?? row.rate) === 0);
 
 const INITIAL_CHARGES = [
   { id: 1, description: "TERMINAL HANDLING CHARGES", sac: "996711", qty: "1", rate: "20500", currency: "INR", exchangeRate: "1", gstRate: "18" },
@@ -112,6 +121,34 @@ const INITIAL_CHARGES = [
   { id: 6, description: "SEAWAY BL CHARGES", sac: "996799", qty: "1", rate: "1500", currency: "INR", exchangeRate: "1", gstRate: "18" },
 ];
 
+const createDemoInvoice = (userId) => {
+  const date = getCurrentDate();
+  return {
+    form: {
+      ...createNewInvoiceForm(),
+      proformaNo: `DEMO-${String(userId || "SAMPLE").slice(-12).toUpperCase()}`,
+      blNo: "DEMO-BL-001",
+      blDate: date,
+      customerName: "Sample Imports Private Limited",
+      customerAddress: "Unit 12, Trade Centre,\nNavi Mumbai, Maharashtra 400614",
+      shipper: "Sample Imports Private Limited",
+      shipperAddress: "Unit 12, Trade Centre,\nNavi Mumbai, Maharashtra 400614",
+      portLoading: "Jebel Ali, UAE",
+      portDischarge: "Nhava Sheva, India",
+      volume: "1",
+      containerType: "20' GP",
+      containerNo: "DEMO1234567",
+      vesselVoyage: "MV DEMO STAR / 026E",
+      sailing: date,
+      shippingBillNo: "DEMO-SB-001",
+      shippingBillDate: date,
+      cargoWeight: "18,500 KGS",
+      cbm: "28.5",
+    },
+    charges: INITIAL_CHARGES.map((charge) => ({ ...charge })),
+  };
+};
+
 const CURRENCY_STORAGE_KEY = "white-star-currency-rates";
 const DEFAULT_CURRENCIES = [
   { code: "INR", name: "Indian Rupee", inrValue: "1" },
@@ -120,7 +157,6 @@ const DEFAULT_CURRENCIES = [
 ];
 const GST_RATE_STORAGE_KEY = "white-star-gst-rates";
 const ITEMS_STORAGE_KEY = "white-star-items";
-const PLACES_STORAGE_KEY = "white-star-places";
 const CUSTOMERS_STORAGE_KEY = "white-star-customers";
 const BUYERS_STORAGE_KEY = "white-star-buyers";
 const INITIAL_CUSTOMERS = [{
@@ -139,9 +175,8 @@ const WORKSPACE_PAGES = [
   { id: "currencies", label: "Currencies" },
   { id: "rates", label: "Rates" },
   { id: "items", label: "Items" },
-  { id: "consignees", label: "Consignees" },
+  { id: "shippers", label: "Shippers" },
   { id: "buyers", label: "Buyers" },
-  { id: "place-of-supply", label: "Place of Supply" },
 ];
 
 function accountStorageKey(key, userId) {
@@ -307,43 +342,160 @@ function waitForInvoiceImages(invoicePage) {
   }));
 }
 
-async function createInvoicePdfBlob(invoicePage, title, html2canvas, jsPDF) {
-  const canvas = await html2canvas(invoicePage, {
-    scale: 2,
-    useCORS: true,
-    backgroundColor: "#ffffff",
-    onclone: (clonedDocument) => {
-      Array.from(clonedDocument.styleSheets).forEach((styleSheet) => {
-        if (styleSheet.href && new URL(styleSheet.href, clonedDocument.baseURI).origin !== clonedDocument.location.origin) return;
-        Array.from(styleSheet.cssRules).forEach((rule) => {
-          if (!rule.media) return;
-          const media = rule.media.mediaText.trim().toLowerCase();
-          if (media === "print") rule.media.mediaText = "all";
-          if (media === "screen") rule.media.mediaText = "not all";
-        });
-      });
-    },
-  });
+async function createInvoicePdfBlob(invoicePages, title, html2canvas, jsPDF) {
+  const pages = Array.from(invoicePages);
+  if (!pages.length) throw new Error("The invoice preview is not available.");
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
-  const scale = Math.min(pageWidth / canvas.width, pageHeight / canvas.height);
-  const imageWidth = canvas.width * scale;
-  const imageHeight = canvas.height * scale;
+  const canvasWidth = pageWidth * 96 / 25.4;
   pdf.setProperties({ title });
-  pdf.addImage(
-    canvas.toDataURL("image/jpeg", 0.96),
-    "JPEG",
-    (pageWidth - imageWidth) / 2,
-    (pageHeight - imageHeight) / 2,
-    imageWidth,
-    imageHeight,
-    undefined,
-    "FAST",
-  );
+  let hasPdfPage = false;
+
+  for (const invoicePage of pages) {
+    let clonedPageWidth = 0;
+    let chargeRowRanges = [];
+    let tableHeaderRange = null;
+    let footerRange = null;
+    const canvas = await html2canvas(invoicePage, {
+      scale: 2,
+      width: canvasWidth,
+      useCORS: true,
+      backgroundColor: "#ffffff",
+      onclone: (clonedDocument) => {
+        Array.from(clonedDocument.styleSheets).forEach((styleSheet) => {
+          if (styleSheet.href && new URL(styleSheet.href, clonedDocument.baseURI).origin !== clonedDocument.location.origin) return;
+          Array.from(styleSheet.cssRules).forEach((rule) => {
+            if (!rule.media) return;
+            const media = rule.media.mediaText.trim().toLowerCase();
+            if (media.startsWith("print")) rule.media.mediaText = "all";
+            if (media.startsWith("screen")) rule.media.mediaText = "not all";
+          });
+        });
+        const clonedInvoicePage = clonedDocument.querySelectorAll(".invoice-page")[pages.indexOf(invoicePage)];
+        if (!clonedInvoicePage) return;
+        const pageTop = clonedInvoicePage.getBoundingClientRect().top;
+        clonedPageWidth = clonedInvoicePage.getBoundingClientRect().width;
+        chargeRowRanges = Array.from(clonedInvoicePage.querySelectorAll(".invoice-charges tbody tr"))
+          .map((row) => {
+            const rect = row.getBoundingClientRect();
+            return {
+              top: rect.top - pageTop,
+              bottom: rect.bottom - pageTop,
+            };
+          })
+          .filter((range) => range.bottom > range.top);
+        const header = clonedInvoicePage.querySelector(".invoice-charges thead");
+        if (header) {
+          const rect = header.getBoundingClientRect();
+          tableHeaderRange = { top: rect.top - pageTop, bottom: rect.bottom - pageTop };
+        }
+        const footer = clonedInvoicePage.querySelector(".invoice-print-footer");
+        if (footer) {
+          const rect = footer.getBoundingClientRect();
+          footerRange = { top: rect.top - pageTop, bottom: rect.bottom - pageTop };
+        }
+      },
+    });
+    if (!canvas.width || !canvas.height || !clonedPageWidth) throw new Error("The invoice preview could not be rendered.");
+    const scale = pageWidth / canvas.width;
+    const pageSliceHeight = Math.floor(pageHeight / scale);
+    if (pageSliceHeight < 1) throw new Error("The invoice preview is too large to paginate.");
+    const canvasScale = canvas.width / clonedPageWidth;
+    const rowRanges = chargeRowRanges.map((range) => ({
+      top: range.top * canvasScale,
+      bottom: range.bottom * canvasScale,
+    }));
+    const headerTop = tableHeaderRange ? tableHeaderRange.top * canvasScale : 0;
+    const headerHeight = tableHeaderRange ? (tableHeaderRange.bottom - tableHeaderRange.top) * canvasScale : 0;
+    const footerTop = footerRange ? footerRange.top * canvasScale : 0;
+    const footerBottom = footerRange ? footerRange.bottom * canvasScale : 0;
+
+    for (let sourceY = 0; sourceY < canvas.height;) {
+      const repeatsTableHeader = sourceY > 0 && headerHeight > 0
+        && rowRanges.some((range) => range.bottom > sourceY);
+      const repeatedHeaderHeight = repeatsTableHeader ? headerHeight : 0;
+      const maxSourceY = Math.min(canvas.height, sourceY + pageSliceHeight - repeatedHeaderHeight);
+      const remainingRows = rowRanges.filter((range) => range.bottom > sourceY);
+      const rowsThatFit = remainingRows.filter((range) => range.bottom <= maxSourceY);
+      const allRemainingRowsFit = remainingRows.length > 0
+        && rowsThatFit.length === remainingRows.length;
+      const lastCompleteRow = rowsThatFit[rowsThatFit.length - 1];
+      let nextSourceY = lastCompleteRow ? lastCompleteRow.bottom : maxSourceY;
+      const includesFooter = allRemainingRowsFit
+        && footerBottom > 0
+        && footerBottom <= maxSourceY;
+      if (includesFooter) {
+        nextSourceY = footerBottom;
+      } else if (allRemainingRowsFit && footerBottom > maxSourceY) {
+        const availableHeight = pageSliceHeight - repeatedHeaderHeight;
+        const finalPageStart = remainingRows.find((range) =>
+          footerBottom - range.top <= availableHeight);
+        const precedingRow = finalPageStart && remainingRows
+          .filter((range) => range.bottom <= finalPageStart.top)
+          .pop();
+        if (precedingRow && precedingRow.bottom > sourceY) {
+          nextSourceY = precedingRow.bottom;
+        }
+      }
+      if (footerTop > sourceY && footerTop < nextSourceY && nextSourceY < footerBottom) {
+        nextSourceY = footerTop;
+      }
+      if (nextSourceY <= sourceY) nextSourceY = maxSourceY;
+      const sliceHeight = nextSourceY - sourceY;
+      const pageCanvas = document.createElement("canvas");
+      pageCanvas.width = canvas.width;
+      pageCanvas.height = sliceHeight + repeatedHeaderHeight;
+      const context = pageCanvas.getContext("2d");
+      if (!context) throw new Error("Could not prepare an invoice PDF page.");
+      if (repeatsTableHeader) {
+        context.drawImage(
+          canvas,
+          0,
+          headerTop,
+          canvas.width,
+          headerHeight,
+          0,
+          0,
+          canvas.width,
+          headerHeight,
+        );
+      }
+      context.drawImage(
+        canvas,
+        0,
+        sourceY,
+        canvas.width,
+        sliceHeight,
+        0,
+        repeatedHeaderHeight,
+        canvas.width,
+        sliceHeight,
+      );
+
+      if (hasPdfPage) pdf.addPage();
+      pdf.addImage(
+        pageCanvas.toDataURL("image/jpeg", 0.96),
+        "JPEG",
+        0,
+        0,
+        pageWidth,
+        (sliceHeight + repeatedHeaderHeight) * scale,
+        undefined,
+        "FAST",
+      );
+      pageCanvas.width = 0;
+      pageCanvas.height = 0;
+      hasPdfPage = true;
+      if (includesFooter) break;
+      sourceY = nextSourceY;
+    }
+
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+
   const blob = pdf.output("blob");
-  canvas.width = 0;
-  canvas.height = 0;
   return blob;
 }
 
@@ -377,7 +529,6 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
     rate: String(item.rate ?? "0"),
     gstRate: String(item.gstRate ?? "18"),
   })));
-  const [places, setPlaces] = useState(() => loadStoredList(PLACES_STORAGE_KEY, STATES, user?.id, allowLegacyData));
   const [customers, setCustomers] = useState(() => loadCustomers(user?.id, allowLegacyData));
   const [buyers, setBuyers] = useState(() => loadStoredList(BUYERS_STORAGE_KEY, [], user?.id, allowLegacyData));
   const [errors, setErrors] = useState({});
@@ -400,7 +551,7 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
     try {
       const { invoice } = await getInvoice(nextInvoiceId);
       setForm(normalizeInvoiceForm(invoice.form));
-      setCharges(invoice.charges);
+      setCharges(ensureChargeRow(invoice.charges || []));
       setActiveInvoiceId(invoice.id);
       setInvoiceReady(true);
       setInvoiceSaveError("");
@@ -447,7 +598,7 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
       };
       setInvoiceExportStatus(`Preparing ${invoices.length} invoice PDFs…`);
       setForm(normalizeInvoiceForm(invoices[0].form));
-      setCharges(invoices[0].charges || []);
+      setCharges(ensureChargeRow(invoices[0].charges || []));
       setActiveInvoiceId(invoices[0].id);
     } catch (error) {
       console.error("Invoices could not be loaded for export.", error);
@@ -467,12 +618,12 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
         if (document.fonts?.ready) await document.fonts.ready;
         await new Promise((resolve) => window.requestAnimationFrame(resolve));
         if (cancelled) return;
-        const invoicePage = document.querySelector(".invoice-page");
-        if (!invoicePage) throw new Error("The invoice preview is not available.");
-        await waitForInvoiceImages(invoicePage);
+        const invoicePages = Array.from(document.querySelectorAll(".invoice-page"));
+        if (!invoicePages.length) throw new Error("The invoice preview is not available.");
+        await Promise.all(invoicePages.map(waitForInvoiceImages));
         if (cancelled) return;
         const fileName = invoiceFileName(invoice, queue.index);
-        const pdfBlob = await createInvoicePdfBlob(invoicePage, fileName, queue.html2canvas, queue.jsPDF);
+        const pdfBlob = await createInvoicePdfBlob(invoicePages, fileName, queue.html2canvas, queue.jsPDF);
         if (cancelled) return;
         const invoiceFolder = queue.zip.folder("Invoices");
         if (!invoiceFolder) throw new Error("Could not create the invoice folder in the ZIP archive.");
@@ -481,7 +632,7 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
         if (queue.index < queue.invoices.length) {
           const nextInvoice = queue.invoices[queue.index];
           setForm(normalizeInvoiceForm(nextInvoice.form));
-          setCharges(nextInvoice.charges || []);
+          setCharges(ensureChargeRow(nextInvoice.charges || []));
           setActiveInvoiceId(nextInvoice.id);
           return;
         }
@@ -513,7 +664,7 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
     const hydrate = (invoice) => {
       if (!active) return;
       setForm(normalizeInvoiceForm(invoice.form));
-      setCharges(invoice.charges);
+      setCharges(ensureChargeRow(invoice.charges || []));
       setActiveInvoiceId(invoice.id);
       setInvoiceReady(true);
     };
@@ -523,13 +674,38 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
         console.error("Invoice could not be loaded.", error);
       });
     } else if (mode === "view") {
-      getInvoices().then(({ invoices: savedInvoices }) => {
-        if (active) setSavedInvoices(savedInvoices);
-        if (savedInvoices.length) hydrate(savedInvoices[0]);
-        else if (active) setInvoiceReady(true);
-      }).catch((error) => {
-        console.error("Invoices could not be loaded.", error);
-      });
+      const loadInvoices = async () => {
+        try {
+          const { invoices } = await getInvoices();
+          if (!active) return;
+          if (invoices.length) {
+            setSavedInvoices(invoices);
+            hydrate(invoices[0]);
+            return;
+          }
+
+          let invoice;
+          try {
+            ({ invoice } = await createInvoice(createDemoInvoice(user?.id)));
+          } catch (createError) {
+            const { invoices: latestInvoices } = await getInvoices();
+            if (!latestInvoices.length) throw createError;
+            if (!active) return;
+            setSavedInvoices(latestInvoices);
+            hydrate(latestInvoices[0]);
+            return;
+          }
+
+          if (!active) return;
+          setSavedInvoices([invoice]);
+          hydrate(invoice);
+        } catch (error) {
+          if (!active) return;
+          console.error("Invoices could not be loaded or the demo invoice could not be created.", error);
+          setInvoiceSaveError(`Invoices could not be loaded: ${error.message}`);
+        }
+      };
+      void loadInvoices();
     } else {
       setInvoiceReady(true);
     }
@@ -547,7 +723,6 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
           setItems(data.items.map((item) => ({ ...item, id: String(item.id) })));
           setCustomers(data.customers.map((customer) => ({ ...customer, id: String(customer.id) })));
           setBuyers((data.buyers || []).map((buyer) => ({ ...buyer, id: String(buyer.id) })));
-          setPlaces(data.places);
         }
         setWorkspaceDataReady(true);
       })
@@ -566,14 +741,13 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
       items: items.map((item) => ({ ...item, id: String(item.id) })),
       customers: customers.map((customer) => ({ ...customer, id: String(customer.id) })),
       buyers: buyers.map((buyer) => ({ ...buyer, id: String(buyer.id) })),
-      places,
     };
     const saveTimer = window.setTimeout(() => {
       saveWorkspaceData(data)
         .catch((error) => console.error("Workspace data could not be saved.", error));
     }, 350);
     return () => window.clearTimeout(saveTimer);
-  }, [workspaceDataReady, currencySettings, gstRates, items, customers, buyers, places]);
+  }, [workspaceDataReady, currencySettings, gstRates, items, customers, buyers]);
 
   useEffect(() => {
     window.localStorage.setItem(accountStorageKey(CURRENCY_STORAGE_KEY, user?.id), JSON.stringify(currencySettings));
@@ -593,10 +767,6 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
   }, [items, user?.id]);
 
   useEffect(() => {
-    window.localStorage.setItem(accountStorageKey(PLACES_STORAGE_KEY, user?.id), JSON.stringify(places));
-  }, [places, user?.id]);
-
-  useEffect(() => {
     window.localStorage.setItem(accountStorageKey(CUSTOMERS_STORAGE_KEY, user?.id), JSON.stringify(customers));
   }, [customers, user?.id]);
 
@@ -610,14 +780,18 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
     items: items.map((item) => ({ ...item, id: String(item.id) })),
     customers: customers.map((customer) => ({ ...customer, id: String(customer.id) })),
     buyers: buyers.map((buyer) => ({ ...buyer, id: String(buyer.id) })),
-    places,
   });
 
-  const useConsignee = (consignee) => {
+  const useShipper = (shipper) => {
     setForm((current) => ({
       ...current,
-      consigneeName: consignee.name,
-      consigneeAddress: consignee.address || "",
+      shipper: shipper.name,
+      shipperAddress: shipper.address || "",
+      customerGstin: shipper.gstin || "",
+    }));
+    setErrors((current) => ({
+      ...current,
+      customerGstin: "",
     }));
     setPage("invoice");
   };
@@ -626,13 +800,11 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
     setForm((current) => ({
       ...current,
       customerName: buyer.name,
-      customerGstin: buyer.gstin || "",
       customerAddress: buyer.address || "",
     }));
     setErrors((current) => ({
       ...current,
       customerName: "",
-      customerGstin: "",
       customerAddress: "",
     }));
     setPage("invoice");
@@ -672,16 +844,6 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
     }));
   };
 
-  const updatePlaceOfSupply = (code) => {
-    const state = places.find((item) => item.code === code);
-    setForm((current) => ({
-      ...current,
-      placeOfSupplyCode: code,
-      placeOfSupply: state?.name || "",
-    }));
-    setErrors((current) => ({ ...current, placeOfSupplyCode: "" }));
-  };
-
   const applyCatalogItem = (chargeId, item) => {
     const gstRateValue = [item.gstRate, item.taxRate, item.gst]
       .find((value) => value !== undefined && value !== null && String(value).trim() !== "");
@@ -704,18 +866,10 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
   };
 
   const addCharge = () => {
-    const id = Date.now() + Math.floor(Math.random() * 1000);
-    pendingDescriptionFocus.current = id;
-    setCharges((current) => [...current, {
-      id,
-      description: "",
-      sac: "",
-      qty: "1",
-      rate: "0",
-      currency: "INR",
-      exchangeRate: "1",
-      gstRate: "18",
-    }]);
+    if (charges.length >= MAX_CHARGE_ROWS) return;
+    const charge = createEmptyChargeRow();
+    pendingDescriptionFocus.current = charge.id;
+    setCharges((current) => current.length >= MAX_CHARGE_ROWS ? current : [...current, charge]);
   };
 
   const removeCharge = (id) => {
@@ -750,10 +904,7 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
 
   const taxSummary = useMemo(() => {
     const grouped = new Map();
-    calculatedCharges.filter((row, index) => !(index === calculatedCharges.length - 1
-      && !row.description.trim()
-      && !row.sac.trim()
-      && (!String(row.rateText).trim() || Number(row.rateText) === 0))).forEach((row) => {
+    calculatedCharges.filter((row) => !isEmptyCharge(row)).forEach((row) => {
       const key = `${row.sac}-${row.gstRate}`;
       const existing = grouped.get(key) || { sac: row.sac, gstRate: row.gstRate, taxable: 0, cgst: 0, sgst: 0, igst: 0, tax: 0 };
       existing.taxable = round2(existing.taxable + row.amount);
@@ -772,21 +923,16 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
     if (!form.date) next.date = "Invoice date is required.";
     if (!form.customerName.trim()) next.customerName = "Buyer name is required.";
     if (!form.customerAddress.trim()) next.customerAddress = "Buyer address is required.";
-    if (!places.some((state) => state.code === form.placeOfSupplyCode)) next.placeOfSupplyCode = "Choose a valid state code from the suggestions.";
     if (String(form.volume).trim() && (!Number.isFinite(Number(form.volume)) || Number(form.volume) <= 0)) next.volume = "Volume must be greater than 0.";
     if (form.containerNo.trim() && !/^[A-Z]{4}\d{7}$/i.test(form.containerNo.trim())) next.containerNo = "Use a 4-letter owner code followed by 7 digits, or leave blank.";
     if (form.customerGstin.trim() && !GSTIN_REGEX.test(form.customerGstin.trim().toUpperCase())) {
       next.customerGstin = "Enter a valid 15-character GSTIN, or leave it blank.";
     }
-    const isEmptyTrailingCharge = (row, index) => index === calculatedCharges.length - 1
-      && !row.description.trim()
-      && !row.sac.trim()
-      && (!String(row.rateText).trim() || Number(row.rateText) === 0);
-    if (!charges.some((row, index) => !isEmptyTrailingCharge(row, index))) {
+    if (!charges.some((row) => !isEmptyCharge(row))) {
       next.charges = "Add at least one completed charge.";
     }
-    calculatedCharges.forEach((row, index) => {
-      if (isEmptyTrailingCharge(row, index)) return;
+    calculatedCharges.forEach((row) => {
+      if (isEmptyCharge(row)) return;
       if (!row.description.trim()) next[`charge-${row.id}-description`] = "Description is required.";
       if (!SAC_REGEX.test(row.sac.trim())) next[`charge-${row.id}-sac`] = "SAC must contain 6 digits.";
       const rawQty = Number(row.qty);
@@ -864,8 +1010,7 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
       date: "Invoice date",
       customerName: "Buyer name",
       customerAddress: "Buyer address",
-      customerGstin: "Buyer GSTIN",
-      placeOfSupplyCode: "Place of supply",
+      customerGstin: "Shipper GSTIN",
       volume: "Volume",
       containerNo: "Container number",
       charges: "Invoice charges",
@@ -940,19 +1085,18 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
           currencySettings={currencySettings}
           gstRates={gstRates}
           items={items}
-          places={places}
           customers={customers}
           buyers={buyers}
           errors={errors}
           updateField={updateField}
-          updatePlaceOfSupply={updatePlaceOfSupply}
           updateCharge={updateCharge}
           updateChargeCurrency={updateChargeCurrency}
-          onSelectConsignee={useConsignee}
+          onSelectShipper={useShipper}
           onSelectBuyer={useBuyer}
           applyCatalogItem={applyCatalogItem}
           addCharge={addCharge}
           removeCharge={removeCharge}
+          canAddCharge={calculatedCharges.length < MAX_CHARGE_ROWS}
           canRemoveCharge={calculatedCharges.length > 1}
         />
       </div> : page === "currencies" ? <CurrencyPage
@@ -967,13 +1111,9 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
         onSave={saveWorkspaceDataNow}
       />
         : page === "items" ? <ItemsPage items={items} gstRates={gstRates} onChange={setItems} onSave={saveWorkspaceDataNow} />
-          : page === "consignees" ? <CustomersPage customers={customers} onChange={setCustomers} onUseCustomer={useConsignee} onSaveCustomers={saveWorkspaceDataNow} directoryName="Consignee" />
-          : page === "buyers" ? <CustomersPage customers={buyers} onChange={setBuyers} onUseCustomer={useBuyer} onSaveCustomers={saveWorkspaceDataNow} directoryName="Buyer" />
-          : <PlaceOfSupplyPage
-            places={places}
-            onPlacesChange={setPlaces}
-            onSave={saveWorkspaceDataNow}
-          />}
+          : page === "shippers" ? <CustomersPage customers={customers} onChange={setCustomers} onUseCustomer={useShipper} onSaveCustomers={saveWorkspaceDataNow} directoryName="Shipper" />
+            : page === "buyers" ? <CustomersPage customers={buyers} onChange={setBuyers} onUseCustomer={useBuyer} onSaveCustomers={saveWorkspaceDataNow} directoryName="Buyer" />
+              : null}
 
 
     </div>

@@ -2,10 +2,11 @@ import app from "./app.js";
 import { closeDatabase, connectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
 
+console.log("Starting backend server...");
 await connectDatabase();
 
 const onListening = () => {
-  console.log(`Backend server is running on port ${env.port}.`);
+  console.log(`Backend server is listening on port ${env.port}.`);
 };
 
 const server = env.isDesktop

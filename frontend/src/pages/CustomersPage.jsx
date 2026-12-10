@@ -11,7 +11,7 @@ const blankCustomer = () => ({
   phone: "",
 });
 
-export default function CustomersPage({ customers, onChange, onUseCustomer, onSaveCustomers, directoryName = "Consignee" }) {
+export default function CustomersPage({ customers, onChange, onUseCustomer, onSaveCustomers, directoryName = "Shipper" }) {
   const [message, setMessage] = useState("");
   const pendingCustomerFocus = useRef(null);
 

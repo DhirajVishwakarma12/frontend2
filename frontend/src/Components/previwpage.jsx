@@ -1,8 +1,13 @@
 import React from 'react'
+import ietGearLogo from "../asserts/iet-gear-logo.png";
 
 const formatQuantity = (value) => Number(value || 0).toLocaleString("en-IN", {
   maximumFractionDigits: 3,
 });
+
+const formatContainerType = (value) => String(value || "")
+  .replace(/^(\d+)'?\s*GP$/i, "$1FT")
+  .replace(/['\s]/g, "");
 
 const formatRate = (value) => {
   const rawValue = String(value ?? "").trim();
@@ -15,27 +20,27 @@ const formatRate = (value) => {
 };
 
 function focusInvoiceField(currentTarget, direction = 1) {
-  const invoicePage = currentTarget.closest(".invoice-page");
-  if (!invoicePage) return;
+  const previewColumn = currentTarget.closest(".preview-column");
+  if (!previewColumn) return;
 
-  const fields = Array.from(invoicePage.querySelectorAll(
-    'input:not([type="hidden"]), textarea, select, [role="textbox"][tabindex="0"]'
+  const fields = Array.from(previewColumn.querySelectorAll(
+    '.invoice-page input:not([type="hidden"]), .invoice-page textarea, .invoice-page select, .invoice-page [role="textbox"][tabindex="0"]'
   ));
   const nextField = fields[fields.indexOf(currentTarget) + direction];
   if (!nextField) return;
 
   currentTarget.blur();
   window.requestAnimationFrame(() => {
-    if (invoicePage.contains(nextField)) nextField.focus();
+    if (previewColumn.contains(nextField)) nextField.focus();
   });
 }
 
 function focusNextChargeRow(currentTarget) {
   const currentRow = currentTarget.closest("tr");
-  const tableBody = currentRow?.closest("tbody");
-  if (!currentRow || !tableBody) return;
+  const previewColumn = currentRow?.closest(".preview-column");
+  if (!currentRow || !previewColumn) return;
 
-  const chargeRows = Array.from(tableBody.querySelectorAll("tr"))
+  const chargeRows = Array.from(previewColumn.querySelectorAll(".invoice-charges tbody tr"))
     .filter((row) => row.querySelector('[id^="charge-description-"]'));
   const rowIndex = chargeRows.indexOf(currentRow);
   chargeRows[rowIndex + 1]?.querySelector('[id^="charge-description-"]')?.focus();
@@ -162,79 +167,6 @@ function PartyPicker({ value, parties, partyName, addressClass, error, onChange,
       }
     }}
   >{value || ""}</span>;
-}
-
-function PlaceOfSupplyPicker({ code, name, places, onSelect }) {
-  const [query, setQuery] = React.useState(code || "");
-  const [isOpen, setIsOpen] = React.useState(false);
-  const [activeIndex, setActiveIndex] = React.useState(0);
-  const inputRef = React.useRef(null);
-  const matches = places.filter((place) => {
-    const value = query.trim().toLowerCase();
-    return !value || String(place.code || "").startsWith(value) || String(place.name || "").toLowerCase().includes(value);
-  }).slice(0, 8);
-
-  const selectPlace = (place, moveToNextField = false) => {
-    onSelect(place.code);
-    setQuery(place.code);
-    setIsOpen(false);
-    setActiveIndex(0);
-    if (moveToNextField) {
-      window.requestAnimationFrame(() => {
-        if (inputRef.current) focusInvoiceField(inputRef.current);
-      });
-    }
-  };
-
-  return (
-    <span className="place-of-supply-picker screen-only">
-      <input
-        ref={inputRef}
-        className="invoice-place-select"
-        aria-label="Choose place of supply"
-        aria-autocomplete="list"
-        aria-expanded={isOpen}
-        value={query}
-        onFocus={() => { setQuery(""); setIsOpen(true); }}
-        onBlur={() => { setIsOpen(false); setQuery(code || ""); }}
-        onChange={(event) => {
-          const nextQuery = event.target.value.slice(0, 40);
-          setQuery(nextQuery);
-          setActiveIndex(0);
-          setIsOpen(true);
-          const exactMatch = places.find((place) => place.code.toLowerCase() === nextQuery.toLowerCase());
-          if (exactMatch) onSelect(exactMatch.code);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowDown" && matches.length) {
-            event.preventDefault();
-            setActiveIndex((current) => (current + 1) % matches.length);
-          } else if (event.key === "ArrowUp" && matches.length) {
-            event.preventDefault();
-            setActiveIndex((current) => (current - 1 + matches.length) % matches.length);
-          } else if (event.key === "Enter" && isOpen && matches.length) {
-            event.preventDefault();
-            selectPlace(matches[activeIndex] || matches[0], true);
-          } else if (event.key === "Escape") {
-            setIsOpen(false);
-            setQuery(code || "");
-          }
-        }}
-      />
-      <span className="place-of-supply-name">{name}</span>
-      {isOpen && matches.length > 0 && <span className="place-supply-suggestions" role="listbox">
-        {matches.map((place, index) => <button
-          type="button"
-          role="option"
-          aria-selected={index === activeIndex}
-          className={index === activeIndex ? "is-active" : ""}
-          key={`${place.code}-${index}`}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => selectPlace(place)}
-        ><strong>{place.code}</strong><span>{place.name}</span></button>)}
-      </span>}
-    </span>
-  );
 }
 
 function DescriptionPicker({ chargeId, value, items, error, onChange, onSelectItem }) {
@@ -445,10 +377,21 @@ function EditableText({ value, onChange, className = "", multiline = false, nume
   );
 }
 
-const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, totals, amountInWords, taxSummary, currencies, currencySettings, gstRates, items, places, customers, buyers, errors, updateField, updatePlaceOfSupply, updateCharge, updateChargeCurrency, applyCatalogItem, addCharge, removeCharge, canRemoveCharge, onSelectConsignee, onSelectBuyer }) => {
+const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, totals, amountInWords, taxSummary, currencies, currencySettings, gstRates, items, customers, buyers, errors, updateField, updateCharge, updateChargeCurrency, applyCatalogItem, addCharge, removeCharge, canAddCharge, canRemoveCharge, onSelectShipper, onSelectBuyer }) => {
   const missingExchangeRates = calculatedCharges.filter((row) =>
     row.currency !== "INR" && (!Number.isFinite(Number(row.exchangeRate)) || Number(row.exchangeRate) <= 0)
   ).length;
+  let chargeSerialNumber = 0;
+  const chargeRows = calculatedCharges.map((row, rowIndex) => {
+    const isEmpty = !row.description.trim() && !row.sac.trim()
+      && (!String(row.rateText).trim() || Number(row.rateText) === 0);
+    return {
+      row,
+      isEmpty,
+      rowIndex,
+      serialNumber: isEmpty ? "" : ++chargeSerialNumber,
+    };
+  });
   const exchangeRates = currencySettings
     .filter((currency) => currency.code !== "INR" && Number.isFinite(Number(currency.inrValue)) && Number(currency.inrValue) > 0)
     .map((currency) => `1 ${currency.code} = ${money(currency.inrValue)} INR`);
@@ -466,22 +409,34 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
           </label>
         </div>
       </div>
-      <article className="invoice-page compact-invoice">
+      <article className={`invoice-page compact-invoice${chargeSerialNumber > 12 ? " invoice-multipage" : ""}`}>
         <div className="invoice-company-watermark" aria-hidden="true">{COMPANY.name}</div>
         <header className="invoice-header">
-          <img className="iet-banner-image" src="/logo-banner.png" alt="IET Logistics Private Limited banner" />
+          <div className="invoice-company-logo">
+            <img src={ietGearLogo} alt="IET Logo" />
+          </div>
+          <div className="invoice-company-details">
+            <h1>IET LOGISTICS PRIVATE LIMITED</h1>
+            <p>Office : 101, Amar Bldg, Factory Lane, Borivali (W), Mumbai – 400092, India</p>
+            <div className="invoice-contact-details">
+              <span>Email id : info@ietlogistics.in</span>
+              <span>Web : www.ietlogistics.in</span>
+            </div>
+          </div>
           <div className="invoice-tax-details">
             <div>PAN: AAHCI3210J</div>
             <div>GSTIN: 27AAHCI3210J1ZQ</div>
+            <div>UDYAM NO.:MH-18-0309363</div>
           </div>
         </header>
-        <div className="invoice-title-spacer" aria-hidden="true" />
+        <h2 className="invoice-title">TAX INVOICE</h2>
 
         <section className="invoice-details-box">
           <div className="invoice-party-details">
-            <div className="invoice-detail-row"><strong>Consignee</strong><span><PartyPicker value={form.consigneeName} parties={customers} partyName="Consignee" addressClass="consignee-address-edit" onChange={updateField("consigneeName")} onSelectParty={onSelectConsignee} /></span></div>
-            <EditableText className="customer-address-edit consignee-address-edit" value={form.consigneeAddress} onChange={updateField("consigneeAddress")} multiline />
+            <div className="invoice-detail-row invoice-party-name-row"><strong>Shipper</strong><span><PartyPicker value={form.shipper} parties={customers} partyName="Shipper" addressClass="shipper-address-edit" onChange={updateField("shipper")} onSelectParty={onSelectShipper} /></span></div>
+            <EditableText className="customer-address-edit shipper-address-edit" value={form.shipperAddress} onChange={updateField("shipperAddress")} multiline />
             <div className="invoice-detail-row invoice-gstin-row"><strong>GSTIN</strong><span><EditableText value={form.customerGstin} onChange={updateField("customerGstin")} error={errors.customerGstin} /></span></div>
+            <div className="invoice-gstin-gap" aria-hidden="true" />
             {[
               ["Vessel / Voy", "vesselVoyage", form.vesselVoyage || [form.vessel, form.voyage].filter(Boolean).join(" ")],
               ["Port Of Loading", "portLoading", form.portLoading],
@@ -489,16 +444,16 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
               ["Container No.", "containerNo", form.containerNo],
             ].map(([label, field, value]) => <div className={`invoice-detail-row${label === "Vessel / Voy" ? " invoice-vessel-row" : ""}`} key={label}><strong>{label}</strong><span><EditableText value={value} onChange={updateField(field)} error={errors[field]} /></span></div>)}
             <div className="invoice-detail-row"><strong>Date Of Sailing</strong><span><EditableText value={dateForPrint(form.sailing)} onChange={(value) => updateField("sailing")(value.split("/").reverse().join("-"))} /></span></div>
-            <div className="invoice-detail-row invoice-place-row"><strong>Place of Supply</strong><span className="place-of-supply-value"><PlaceOfSupplyPicker code={form.placeOfSupplyCode} name={form.placeOfSupply} places={places} onSelect={updatePlaceOfSupply} /><span className="place-of-supply-print">({form.placeOfSupplyCode}) {form.placeOfSupply}</span></span></div>
+            <div className="invoice-detail-row"><strong>BL No</strong><span><EditableText value={form.blNo} onChange={updateField("blNo")} /></span></div>
+            <div className="invoice-detail-row"><strong>BL Date</strong><span><EditableText value={dateForPrint(form.blDate)} onChange={(value) => updateField("blDate")(value.split("/").reverse().join("-"))} /></span></div>
           </div>
           <div className="invoice-extra-details">
-            <div className="invoice-right-row"><strong>Buyer</strong><span><PartyPicker value={form.customerName} parties={buyers} partyName="Buyer" addressClass="buyer-address-edit" onChange={updateField("customerName")} onSelectParty={onSelectBuyer} error={errors.customerName} /></span></div>
+            <div className="invoice-right-row invoice-buyer-row"><strong>Buyer</strong><span><PartyPicker value={form.customerName} parties={buyers} partyName="Buyer" addressClass="buyer-address-edit" onChange={updateField("customerName")} onSelectParty={onSelectBuyer} error={errors.customerName} /></span></div>
             <EditableText className="invoice-right-address buyer-address-edit" value={form.customerAddress} onChange={updateField("customerAddress")} multiline error={errors.customerAddress} />
+            <div className="invoice-gstin-gap" aria-hidden="true" />
             <div className="invoice-right-row invoice-aligned-row"><strong>Invoice Date</strong><span><EditableText value={dateForPrint(form.date)} onChange={(value) => updateField("date")(value.split("/").reverse().join("-"))} error={errors.date} /></span></div>
             <div className="invoice-right-row invoice-aligned-row"><strong>Invoice No</strong><span><EditableText value={form.proformaNo} onChange={updateField("proformaNo")} error={errors.proformaNo} /></span></div>
-            <div className="invoice-right-row"><strong>Container No.</strong><span><EditableText value={form.containerNo} onChange={updateField("containerNo")} error={errors.containerNo} /></span></div>
-            <div className="invoice-right-row"><strong>Volume</strong><span className="volume-container-value"><EditableText className="volume-value" value={form.volume} onChange={updateField("volume")} numeric error={errors.volume} /><span className="invoice-inline-x">X</span><EditableText className="container-type-value" value={form.containerType} onChange={updateField("containerType")} /></span></div>
-            <div className="invoice-detail-divider" />
+            <div className="invoice-right-row"><strong>Volume</strong><span className="volume-container-value"><EditableText className="volume-value" value={form.volume} onChange={updateField("volume")} numeric error={errors.volume} /><span className="invoice-inline-x">X</span><EditableText className="container-type-value" value={formatContainerType(form.containerType)} onChange={updateField("containerType")} /></span></div>
             <label className="invoice-right-row invoice-document-selector screen-only"><strong>Document</strong><select className="shipping-document-select" value={form.shippingDocumentType || "shippingBill"} onChange={(event) => {
               const details = event.currentTarget.closest(".invoice-extra-details");
               updateField("shippingDocumentType")(event.target.value);
@@ -513,7 +468,6 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
               <div className="invoice-right-row invoice-document-field"><strong>Shipping Bill No</strong><span><EditableText value={form.shippingBillNo || form.blNo} onChange={updateField("shippingBillNo")} /></span></div>
               <div className="invoice-right-row invoice-document-field invoice-shipping-bill-date"><strong>Shipping Bill Date</strong><span><EditableText value={dateForPrint(form.shippingBillDate || form.ltDate)} onChange={(value) => updateField("shippingBillDate")(value.split("/").reverse().join("-"))} /></span></div>
             </>}
-            <div className="invoice-detail-divider" />
             <div className="invoice-right-row"><strong>Cargo Weight</strong><span><EditableText value={form.cargoWeight} onChange={updateField("cargoWeight")} /></span></div>
             <div className="invoice-right-row"><strong>CBM</strong><span><EditableText value={form.cbm} onChange={updateField("cbm")} /></span></div>
           </div>
@@ -523,95 +477,112 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
           <thead>
             <tr>
               <th rowSpan="2" className="col-sr">SrNo.</th><th rowSpan="2" className="col-desc">Description</th><th rowSpan="2" className="col-sac">SAC</th>
-              <th rowSpan="2" className="col-qty">Qty</th><th rowSpan="2" className="col-curr">Curr</th><th rowSpan="2" className="col-rate">Rate</th><th rowSpan="2" className="col-amount">Amount (INR)</th>
+              <th rowSpan="2" className="col-qty">Qty</th><th rowSpan="2" className="col-curr">Curr</th><th rowSpan="2" className="col-rate">Rate</th><th rowSpan="2" className="col-amount taxable-amount">Amount (INR)</th>
               {form.taxMode === "intra" ? <><th colSpan="2">CGST</th><th colSpan="2">SGST</th></> : <th colSpan="2">IGST</th>}
               <th rowSpan="2" className="col-total">Total (INR)</th>
             </tr>
             <tr>{form.taxMode === "intra" ? <><th>Rate</th><th>Amt (INR)</th><th>Rate</th><th>Amt (INR)</th></> : <><th>Rate</th><th>Amt (INR)</th></>}</tr>
           </thead>
           <tbody>
-            {calculatedCharges.map((row, index) => (
-              <tr key={row.id} className={[
-                index === calculatedCharges.length - 1 && !row.description.trim() && !row.sac.trim() && (!String(row.rateText).trim() || Number(row.rateText) === 0) && "invoice-empty-charge-row",
-                row.currency !== "INR" && "invoice-currency-row",
-              ].filter(Boolean).join(" ") || undefined}>
-                <td>{index + 1}</td><td className="charge-description-cell"><DescriptionPicker chargeId={row.id} value={row.description} items={items} error={errors[`charge-${row.id}-description`]} onChange={(value) => updateCharge(row.id, "description", value)} onSelectItem={(item) => applyCatalogItem(row.id, item)} /><button type="button" className="charge-row-remove screen-only" aria-label={`Remove item ${index + 1}`} title="Remove this item row" disabled={!canRemoveCharge} onClick={() => removeCharge(row.id)}>×</button></td><td className="center sac-cell"><EditableText value={row.sac} onChange={(value) => updateCharge(row.id, "sac", value)} error={errors[`charge-${row.id}-sac`]} /></td>
-                <td className="num"><EditableText value={formatQuantity(row.qty)} onChange={(value) => updateCharge(row.id, "qty", value)} numeric error={errors[`charge-${row.id}-qty`]} /></td>
-                <td className="center currency-cell">
-                  <select className="invoice-currency-select screen-only" aria-label={`Currency for charge ${index + 1}`} aria-invalid={Boolean(errors[`charge-${row.id}-currency`])} value={row.currency} onChange={(event) => updateChargeCurrency(row.id, event.target.value)} onKeyDown={(event) => {
-                    if (event.key === "ArrowLeft") {
-                      event.preventDefault();
-                      focusInvoiceField(event.currentTarget, -1);
-                    } else {
-                      handleInvoiceFieldKeyDown(event);
-                    }
-                  }}>
-                    {currencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
-                  </select>
-                  <span className="invoice-currency-print">{row.currency}</span>
-                  {row.currency !== "INR" && (
-                    <span className="invoice-fx-entry">1 {row.currency} = {Number(row.exchangeRate) > 0 ? money(row.exchangeRate) : "Not set"} INR</span>
-                  )}
-                </td>
-                <td className="num"><EditableText value={formatRate(row.rateText)} onChange={(value) => updateCharge(row.id, "rate", value.replace(/,/g, ""))} error={errors[`charge-${row.id}-rate`]} onEnter={index === calculatedCharges.length - 1 ? addCharge : undefined} /></td><td className="num">{money(row.amount)}</td>
-                {form.taxMode === "intra" ? <><td className="center">{row.gstRate / 2}%</td><td className="num">{money(row.cgst)}</td><td className="center">{row.gstRate / 2}%</td><td className="num">{money(row.sgst)}</td></> : <><td className="center">{row.gstRate}%</td><td className="num">{money(row.igst)}</td></>}
-                <td className="num">{money(row.total)}</td>
-              </tr>
-            ))}
-            <tr className="invoice-table-spacer" aria-hidden="true">
-              {Array.from({ length: form.taxMode === "intra" ? 12 : 10 }, (_, index) => <td key={index} />)}
-            </tr>
-            <tr className="invoice-taxable-row">
-              <td colSpan="6">Taxable Amount :&nbsp; {money(totals.taxable)}</td><td className="num">{money(totals.taxable)}</td>
-              {form.taxMode === "intra" ? <><td /><td className="num">{money(totals.cgst)}</td><td /><td className="num">{money(totals.sgst)}</td></> : <><td /><td className="num">{money(totals.igst)}</td></>}
-              <td className="num">{money(totals.total)}</td>
-            </tr>
+              {chargeRows.map(({ row, isEmpty, serialNumber, rowIndex }) => (
+                <tr key={row.id} className={[
+                  isEmpty && "invoice-empty-charge-row",
+                  row.currency !== "INR" && "invoice-currency-row",
+                ].filter(Boolean).join(" ") || undefined}>
+                  <td>{serialNumber}</td><td className="charge-description-cell"><DescriptionPicker chargeId={row.id} value={row.description} items={items} error={errors[`charge-${row.id}-description`]} onChange={(value) => updateCharge(row.id, "description", value)} onSelectItem={(item) => applyCatalogItem(row.id, item)} /><button type="button" className="charge-row-remove screen-only" aria-label={`Remove item ${serialNumber || rowIndex + 1}`} title="Remove this item row" disabled={!canRemoveCharge} onClick={() => removeCharge(row.id)}>×</button></td><td className="center sac-cell"><EditableText value={row.sac} onChange={(value) => updateCharge(row.id, "sac", value)} error={errors[`charge-${row.id}-sac`]} /></td>
+                  <td className="num"><EditableText value={formatQuantity(row.qty)} onChange={(value) => updateCharge(row.id, "qty", value)} numeric error={errors[`charge-${row.id}-qty`]} /></td>
+                  <td className="center currency-cell">
+                    <select className="invoice-currency-select screen-only" aria-label={`Currency for charge ${rowIndex + 1}`} aria-invalid={Boolean(errors[`charge-${row.id}-currency`])} value={row.currency} onChange={(event) => updateChargeCurrency(row.id, event.target.value)} onKeyDown={(event) => {
+                      if (event.key === "ArrowLeft") {
+                        event.preventDefault();
+                        focusInvoiceField(event.currentTarget, -1);
+                      } else {
+                        handleInvoiceFieldKeyDown(event);
+                      }
+                    }}>
+                      {currencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
+                    </select>
+                    <span className="invoice-currency-print">{row.currency}</span>
+                    {row.currency !== "INR" && (
+                      <span className="invoice-fx-entry">1 {row.currency} = {Number(row.exchangeRate) > 0 ? money(row.exchangeRate) : "Not set"} INR</span>
+                    )}
+                  </td>
+                  <td className="num"><EditableText value={formatRate(row.rateText)} onChange={(value) => updateCharge(row.id, "rate", value.replace(/,/g, ""))} error={errors[`charge-${row.id}-rate`]} onEnter={rowIndex === chargeRows.length - 1 && canAddCharge ? addCharge : undefined} /></td><td className="num taxable-amount">{money(row.amount)}</td>
+                  {form.taxMode === "intra" ? <><td className="center">{row.gstRate / 2}%</td><td className="num">{money(row.cgst)}</td><td className="center">{row.gstRate / 2}%</td><td className="num">{money(row.sgst)}</td></> : <><td className="center">{row.gstRate}%</td><td className="num">{money(row.igst)}</td></>}
+                  <td className="num">{money(row.total)}</td>
+                </tr>
+              ))}
           </tbody>
         </table>
         <div className="invoice-add-charge-control screen-only">
-          <button type="button" className="invoice-add-charge-button" aria-label="Add invoice row" onClick={addCharge}>+</button>
+          <button type="button" className="invoice-add-charge-button" aria-label="Add invoice row" title={canAddCharge ? "Add invoice row" : "Maximum of 200 items per invoice"} disabled={!canAddCharge} onClick={addCharge}>+</button>
         </div>
 
-        <div className="invoice-currency-note">
-          <span>Charge rates use the selected currency; amount, tax and total values are in INR.</span>
-          {exchangeRates.map((rate) => <span className="invoice-exchange-rate" key={rate}>{rate}</span>)}
-          {missingExchangeRates > 0 && <strong className="currency-fx-warning screen-only">Enter the INR exchange rate in the currency column for {missingExchangeRates} foreign-currency charge(s) before printing.</strong>}
-        </div>
         <div className="invoice-bottom-section">
-        <div className="invoice-total-strip"><span>{amountInWords(totals.total)}</span><strong>Total Amount&nbsp;&nbsp; ₹ &nbsp;{money(totals.total)}</strong></div>
-        <div className="invoice-remarks"><strong>Remarks :</strong> <EditableText value={form.remarks} onChange={updateField("remarks")} multiline /></div>
-
-        <table className="invoice-tax-summary">
-          <thead>
-            <tr><th rowSpan="2">SAC</th><th rowSpan="2">Taxable (INR)</th><th rowSpan="2">GST Rate</th>{form.taxMode === "intra" ? <><th colSpan="2">SGST (INR)</th><th colSpan="2">CGST (INR)</th></> : <th>IGST Amount (INR)</th>}<th rowSpan="2">Total Tax (INR)</th></tr>
-            <tr>{form.taxMode === "intra" ? <><th>Rate</th><th>Amount</th><th>Rate</th><th>Amount</th></> : <th>Rate</th>}</tr>
-          </thead>
-          <tbody>
-            {taxSummary.map((row) => <tr key={`${row.sac}-${row.gstRate}`}>
-              <td>{row.sac || "—"}</td><td className="num">{money(row.taxable)}</td><td>{row.gstRate}%</td>
-              {form.taxMode === "intra" ? <><td>{row.gstRate / 2}%</td><td className="num">{money(row.sgst)}</td><td>{row.gstRate / 2}%</td><td className="num">{money(row.cgst)}</td></> : <><td className="num">{money(row.igst)}</td></>}
-              <td className="num">{money(row.tax)}</td>
-            </tr>)}
-            <tr className="summary-total-row"><td><strong>Total</strong></td><td className="num">{money(totals.taxable)}</td><td />{form.taxMode === "intra" ? <><td /><td className="num">{money(totals.sgst)}</td><td /><td className="num">{money(totals.cgst)}</td></> : <><td className="num">{money(totals.igst)}</td></>}<td className="num">{money(totals.cgst + totals.sgst + totals.igst)}</td></tr>
-          </tbody>
-        </table>
-
-        <section className="invoice-terms"><h3>Term &amp; Conditions</h3>
-          <p>If we do not receive confirmation on PROFORMA INVOICE in next 2 days we will consider this as</p>
-          <p>FINAL invoice and TAX / E-Invoice shall be raised. Once E-Invoice is generated it cannot be changed.</p>
-          <p>If required, invoice cancellation charges of INR 1000 + GST will be applicable.</p>
-        </section>
-        <div className="invoice-bank-sign">
-          <div><strong className="bank-title-print">Bank Account Details :</strong>
-            <div className="bank-print-row"><strong>Name</strong><span>: &nbsp;{COMPANY.bank.beneficiary}</span></div>
-            <div className="bank-print-row"><strong>Bank</strong><span>: &nbsp;{COMPANY.bank.name}</span></div>
-            <div className="bank-print-row bank-address-row"><strong>Address</strong><span>: &nbsp;{COMPANY.bank.address}</span></div>
-            <div className="bank-print-row"><strong>Account No</strong><span>: &nbsp;{COMPANY.bank.account}</span></div>
-            <div className="bank-print-row"><strong>IFSC Code</strong><span>: &nbsp;{COMPANY.bank.ifsc}</span></div>
-            <div className="bank-print-row"><strong>Branch</strong><span>: &nbsp;{COMPANY.bank.branch}</span></div>
+          <div className={`invoice-table-continuation${form.taxMode === "inter" ? " interstate" : ""}`} aria-hidden="true">
+            {Array.from({ length: form.taxMode === "inter" ? 10 : 12 }, (_, index) => <span key={index} />)}
           </div>
-          <div className="invoice-signature"><strong>For {COMPANY.name}</strong><div className="signature-gap" /><strong>Auth. Signatory</strong></div>
-        </div>
+          <div className="invoice-print-footer">
+            <div className={`invoice-taxable-summary${form.taxMode === "inter" ? " interstate" : ""}`}>
+              <div className={`invoice-taxable-summary-lines${form.taxMode === "inter" ? " interstate" : ""}`} aria-hidden="true">
+                {Array.from({ length: form.taxMode === "inter" ? 10 : 12 }, (_, index) => <span key={index} />)}
+              </div>
+              <span className="invoice-taxable-label">Taxable Amount :&nbsp; {money(totals.taxable)}</span>
+              <span className="num taxable-amount">{money(totals.taxable)}</span>
+              {form.taxMode === "intra" ? <>
+                <span />
+                <span className="num">{money(totals.cgst)}</span>
+                <span />
+                <span className="num">{money(totals.sgst)}</span>
+              </> : <>
+                <span />
+                <span className="num">{money(totals.igst)}</span>
+              </>}
+              <span className="num">{money(totals.total)}</span>
+            </div>
+            <div className="invoice-currency-note">
+              {exchangeRates.map((rate) => <span className="invoice-exchange-rate" key={rate}>{rate}</span>)}
+              {missingExchangeRates > 0 && <strong className="currency-fx-warning screen-only">Enter the INR exchange rate in the currency column for {missingExchangeRates} foreign-currency charge(s) before printing.</strong>}
+            </div>
+            <div className="invoice-total-strip"><span>{amountInWords(totals.total)}</span><strong>Total Amount&nbsp;&nbsp; ₹ &nbsp;{money(totals.total)}</strong></div>
+
+            <table className="invoice-tax-summary">
+              <thead>
+                <tr><th rowSpan="2">SAC</th><th rowSpan="2" className="taxable-amount">Taxable (INR)</th><th rowSpan="2">GST Rate</th>{form.taxMode === "intra" ? <><th colSpan="2">SGST (INR)</th><th colSpan="2">CGST (INR)</th></> : <th>IGST Amount (INR)</th>}<th rowSpan="2">Total Tax (INR)</th></tr>
+                <tr>{form.taxMode === "intra" ? <><th>Rate</th><th>Amount</th><th>Rate</th><th>Amount</th></> : <th>Rate</th>}</tr>
+              </thead>
+              <tbody>
+                {taxSummary.map((row) => <tr key={`${row.sac}-${row.gstRate}`}>
+                  <td>{row.sac || "—"}</td><td className="num taxable-amount">{money(row.taxable)}</td><td>{row.gstRate}%</td>
+                  {form.taxMode === "intra" ? <><td>{row.gstRate / 2}%</td><td className="num">{money(row.sgst)}</td><td>{row.gstRate / 2}%</td><td className="num">{money(row.cgst)}</td></> : <><td className="num">{money(row.igst)}</td></>}
+                  <td className="num">{money(row.tax)}</td>
+                </tr>)}
+                <tr className="summary-total-row"><td><strong>Total</strong></td><td className="num taxable-amount">{money(totals.taxable)}</td><td />{form.taxMode === "intra" ? <><td /><td className="num">{money(totals.sgst)}</td><td /><td className="num">{money(totals.cgst)}</td></> : <><td className="num">{money(totals.igst)}</td></>}<td className="num">{money(totals.cgst + totals.sgst + totals.igst)}</td></tr>
+              </tbody>
+            </table>
+
+            <section className="invoice-terms"><h3>Term &amp; Conditions</h3>
+            <p>If we do not receive confirmation on INVOICE in next 2 days we will consider this as</p>
+            <p>FINAL invoice and TAX / E-Invoice shall be raised. Once E-Invoice is generated it cannot be changed.</p>
+            </section>
+            <div className="invoice-bank-sign">
+              <div><strong className="bank-title-print">Bank Account Details :</strong>
+                <div className="bank-print-row"><strong>Name</strong><span>: &nbsp;{COMPANY.bank.beneficiary}</span></div>
+                <div className="bank-print-row"><strong>Bank</strong><span>: &nbsp;{COMPANY.bank.name}</span></div>
+                <div className="bank-print-row bank-address-row"><strong>Address</strong><span>: &nbsp;{COMPANY.bank.address}</span></div>
+                <div className="bank-print-row"><strong>Account No</strong><span>: &nbsp;{COMPANY.bank.account}</span></div>
+                <div className="bank-print-row"><strong>IFSC Code</strong><span>: &nbsp;{COMPANY.bank.ifsc}</span></div>
+                <div className="bank-print-row"><strong>Branch</strong><span>: &nbsp;{COMPANY.bank.branch}</span></div>
+              </div>
+              <div className="invoice-signature">
+                <div className="invoice-signature-content">
+                  <strong>For {COMPANY.name}</strong>
+                  <div className="signature-gap" />
+                  <strong>Auth. Signatory</strong>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </article>
     </section>

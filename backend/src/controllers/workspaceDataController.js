@@ -1,13 +1,12 @@
 import WorkspaceData from "../models/WorkspaceData.js";
 
 const PARTY_FIELDS = ["id", "name", "gstin", "address", "email", "phone"];
-const COLLECTION_KEYS = ["currencies", "rates", "items", "customers", "buyers", "places"];
+const COLLECTION_KEYS = ["currencies", "rates", "items", "customers", "buyers"];
 const FIELD_KEYS = {
   currencies: ["code", "name", "inrValue"],
   items: ["id", "description", "sac", "rate", "gstRate"],
   customers: PARTY_FIELDS,
   buyers: PARTY_FIELDS,
-  places: ["code", "name"],
 };
 
 function toWorkspaceResponse(document) {
@@ -18,7 +17,6 @@ function toWorkspaceResponse(document) {
     items: document?.items || [],
     customers: document?.customers || [],
     buyers: document?.buyers || [],
-    places: document?.places || [],
   };
 }
 
@@ -40,7 +38,7 @@ function normalizePayload(body) {
   }
 
   const normalized = {};
-  for (const key of ["currencies", "items", "customers", "buyers", "places"]) {
+  for (const key of ["currencies", "items", "customers", "buyers"]) {
     normalized[key] = body[key].map((entry) => {
       if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
         throw badRequest(`Each ${key} entry must be an object.`);

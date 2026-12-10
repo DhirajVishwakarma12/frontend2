@@ -1,12 +1,10 @@
-const API_BASE = String(import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
-const WORKSPACE_DATA_URL = `${API_BASE}/api/workspace-data`;
+const WORKSPACE_DATA_URL = "/api/workspace-data";
 const WORKSPACE_CACHE_KEYS = {
   currencies: "white-star-currency-rates",
   rates: "white-star-gst-rates",
   items: "white-star-items",
   customers: "white-star-customers",
   buyers: "white-star-buyers",
-  places: "white-star-places",
 };
 
 async function request(path = "", options = {}) {

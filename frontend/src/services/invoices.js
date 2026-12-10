@@ -1,5 +1,4 @@
-const API_BASE = String(import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
-const INVOICES_URL = `${API_BASE}/api/invoices`;
+const INVOICES_URL = "/api/invoices";
 
 async function request(url, options = {}) {
   const response = await fetch(url, {

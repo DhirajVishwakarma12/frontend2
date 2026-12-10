@@ -38,14 +38,6 @@ const customerSchema = new mongoose.Schema(
   { _id: false, strict: "throw" },
 );
 
-const placeSchema = new mongoose.Schema(
-  {
-    code: { type: String, default: "", maxlength: 2 },
-    name: { type: String, default: "", maxlength: 120 },
-  },
-  { _id: false, strict: "throw" },
-);
-
 const workspaceDataSchema = new mongoose.Schema(
   {
     owner: {
@@ -60,7 +52,6 @@ const workspaceDataSchema = new mongoose.Schema(
     items: { type: [itemSchema], default: [] },
     customers: { type: [customerSchema], default: [] },
     buyers: { type: [customerSchema], default: [] },
-    places: { type: [placeSchema], default: [] },
   },
   { timestamps: true, versionKey: false, strict: "throw" },
 );

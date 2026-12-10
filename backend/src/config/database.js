@@ -5,7 +5,9 @@ import WorkspaceData from "../models/WorkspaceData.js";
 import Invoice from "../models/Invoice.js";
 
 export async function connectDatabase() {
+  console.log("Connecting to MongoDB...");
   await mongoose.connect(env.mongoUri, { serverSelectionTimeoutMS: 10_000 });
+  console.log("MongoDB connection established.");
   await User.createIndexes();
   await WorkspaceData.createIndexes();
   await Invoice.createIndexes();

@@ -41,27 +41,6 @@ app.use(cors({
   allowedHeaders: ["Content-Type", "Authorization"],
 }));
 
-if (process.env.VERCEL === "1") {
-  let databaseInitialization;
-  app.use(async (_request, response, next) => {
-    try {
-      if (!databaseInitialization) {
-        databaseInitialization = connectDatabase().catch((error) => {
-          databaseInitialization = null;
-          throw error;
-        });
-      }
-      await databaseInitialization;
-      next();
-    } catch (error) {
-      console.error("Vercel database initialization failed.", error);
-      if (!response.headersSent) {
-        response.status(503).json({ message: "Billing database is unavailable." });
-      }
-    }
-  });
-}
-
 // Parse JSON requests
 app.use(
   express.json({
