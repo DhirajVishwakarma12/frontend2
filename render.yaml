@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: iet-billing-system
+    runtime: node
+    plan: free
+    buildCommand: npm ci --prefix frontend && npm --prefix frontend run build && npm ci --prefix backend
+    startCommand: node backend/src/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_DESKTOP
+        value: false
+      - key: TRUST_PROXY
+        value: true
+      - key: PORT
+        value: 10000
+      - key: FRONTEND_DIST_DIR
+        value: frontend/dist
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true

@@ -29,12 +29,10 @@ app.use(helmet());
 // CORS configuration
 app.use(cors({
   origin(origin, callback) {
-    if (!origin || env.frontendOrigins.includes(origin)) {
+    if (!origin) {
       return callback(null, true);
     }
-    const error = new Error("Origin not allowed.");
-    error.status = 403;
-    return callback(error);
+    callback(null, env.frontendOrigins.includes(origin));
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
