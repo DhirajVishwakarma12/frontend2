@@ -840,6 +840,7 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
   const exportQueueRef = useRef(null);
   const originalInvoiceRef = useRef(null);
   const printInProgressRef = useRef(false);
+  const printHandlerRef = useRef(null);
   const [page, setPage] = useState("invoice");
   const [activeInvoiceId, setActiveInvoiceId] = useState(invoiceId || null);
   const [invoiceReady, setInvoiceReady] = useState(false);
@@ -1316,8 +1317,14 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
       ]);
       const fileName = invoiceFileName({ form, charges }, 0);
       const pdfBlob = await createInvoicePdfBlob(invoicePages, fileName, html2canvas, jsPDF);
-      setInvoicePrintStatus("Opening the print dialog…");
-      await printInvoicePdfBlob(pdfBlob);
+      if (window.desktopPrint?.saveAndOpenPdf) {
+        setInvoicePrintStatus("Choose where to save the invoice PDF…");
+        const result = await window.desktopPrint.saveAndOpenPdf(fileName, await pdfBlob.arrayBuffer());
+        if (result.cancelled) return;
+      } else {
+        setInvoicePrintStatus("Opening the print dialog…");
+        await printInvoicePdfBlob(pdfBlob);
+      }
     } catch (error) {
       console.error("Invoice could not be prepared for printing.", error);
       setInvoiceSaveError(`Invoice could not be prepared for printing: ${error.message}`);
@@ -1369,8 +1376,39 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
     nextField?.focus();
   };
 
+  const handleWorkspaceShortcut = (event) => {
+    if (!event.ctrlKey || event.altKey || event.metaKey || event.repeat || invoiceBusy) return;
+    const key = event.key.toLowerCase();
+    if (key === "p") {
+      event.preventDefault();
+      handlePrint();
+      return;
+    }
+    const nextPage = key === "i"
+      ? (event.shiftKey ? "items" : "invoice")
+      : ({ c: "currencies", r: "rates", s: "shippers", b: "buyers" })[key];
+    if (!nextPage) return;
+
+    event.preventDefault();
+    setPage(nextPage);
+  };
+
+  useEffect(() => {
+    printHandlerRef.current = handlePrint;
+  });
+
+  useEffect(() => {
+    if (typeof window.desktopPrint?.onShortcut !== "function") return undefined;
+    return window.desktopPrint.onShortcut((shortcut) => {
+      if (shortcut === "print") printHandlerRef.current?.();
+    });
+  }, []);
+
   return (
-    <div className="bill-app" aria-busy={invoiceBusy} onKeyDownCapture={handleManagementArrowNavigation}>
+    <div className="bill-app" aria-busy={invoiceBusy} onKeyDownCapture={(event) => {
+      handleWorkspaceShortcut(event);
+      handleManagementArrowNavigation(event);
+    }}>
       <header className="bill-toolbar">
         {page === "invoice" && <div className="toolbar-brand">
           <span className="toolbar-eyebrow">IET LOGISTICS</span>

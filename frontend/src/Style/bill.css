@@ -2108,11 +2108,6 @@
     min-height: 0.1mm;
   }
 
-  .invoice-page .invoice-gstin-row {
-    position: relative;
-    top: -1.5mm;
-  }
-
   .invoice-page .invoice-charges td,
   .invoice-page .invoice-tax-summary td {
     text-align: center;
@@ -2625,11 +2620,19 @@
     margin-bottom: 0;
     width: calc(100% - 28mm - 6px - 4mm);
     min-width: 0;
+    min-height: 13mm;
+    line-height: 1.12;
     max-width: 100%;
     min-height: 10mm;
     height: auto;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+
+  .invoice-page.compact-invoice .customer-address-edit.shipper-address-edit {
+    min-height: 0;
+    margin-bottom: 0;
+    line-height: 1.05;
   }
 
   .invoice-page .invoice-right-address {

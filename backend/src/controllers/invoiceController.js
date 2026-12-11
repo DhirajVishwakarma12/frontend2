@@ -135,3 +135,12 @@ export async function deleteInvoice(request, response, next) {
     return next(error);
   }
 }
+
+export async function deleteAllInvoices(request, response, next) {
+  try {
+    const result = await Invoice.deleteMany({});
+    return response.json({ success: true, deletedCount: result.deletedCount });
+  } catch (error) {
+    return next(error);
+  }
+}

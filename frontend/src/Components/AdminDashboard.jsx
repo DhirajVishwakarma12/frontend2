@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createUser, getUsers, resetUserPassword, updateUserEmail } from "../services/admin.js";
-import { deleteInvoice, getInvoices } from "../services/invoices.js";
+import { deleteAllInvoices, deleteInvoice, getInvoices } from "../services/invoices.js";
 import { changeAdminEmail, changeAdminPassword } from "../services/auth.js";
 import "../Style/admin-dashboard.css";
 
@@ -31,6 +31,7 @@ export default function AdminDashboard({ user, onLogout, onOpenInvoice, onUserUp
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [deletingInvoiceId, setDeletingInvoiceId] = useState(null);
+  const [deletingAllInvoices, setDeletingAllInvoices] = useState(false);
   const [invoiceDeleteError, setInvoiceDeleteError] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newAdminPassword, setNewAdminPassword] = useState("");
@@ -119,6 +120,25 @@ export default function AdminDashboard({ user, onLogout, onOpenInvoice, onUserUp
     }
   };
 
+  const removeAllInvoices = async () => {
+    if (!invoices.length) return;
+    const confirmed = window.confirm(
+      `Permanently delete all ${invoices.length} invoices from every user? This action cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setDeletingAllInvoices(true);
+    setInvoiceDeleteError("");
+    try {
+      await deleteAllInvoices();
+      setInvoices([]);
+    } catch (error) {
+      setInvoiceDeleteError(error.message);
+    } finally {
+      setDeletingAllInvoices(false);
+    }
+  };
+
   const saveAdminPassword = async (event) => {
     event.preventDefault();
     setAccountStatus("");
@@ -193,12 +213,17 @@ export default function AdminDashboard({ user, onLogout, onOpenInvoice, onUserUp
       {loading ? <p className="admin-loading">Loading dashboard…</p> : section === "invoices" ? <section className="admin-card">
         <div className="admin-section-heading">
           <div><h2>All invoices</h2><p>Invoices from every user account.</p></div>
-          <input aria-label="Search invoices" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search invoice, customer, or user" />
+          <div className="admin-invoice-tools">
+            <input aria-label="Search invoices" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search invoice, customer, or user" />
+            <button type="button" className="admin-button admin-button-danger" disabled={!invoices.length || deletingInvoiceId !== null || deletingAllInvoices} onClick={removeAllInvoices}>
+              {deletingAllInvoices ? "Deleting all…" : "Delete all invoices"}
+            </button>
+          </div>
         </div>
         {invoiceDeleteError && <div className="admin-alert" role="alert">{invoiceDeleteError}</div>}
         <div className="admin-table-wrap">
           <table className="admin-table">
-            <thead><tr><th>Invoice</th><th>Buyer</th><th>Owner</th><th>Updated</th><th>Total (INR)</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Invoice</th><th>Buyer</th><th>User</th><th>Updated</th><th>Total (INR)</th><th>Actions</th></tr></thead>
             <tbody>
               {filteredInvoices.map((invoice) => <tr key={invoice.id}>
                 <td>{invoice.form?.proformaNo || "Untitled invoice"}</td>
@@ -208,7 +233,7 @@ export default function AdminDashboard({ user, onLogout, onOpenInvoice, onUserUp
                 <td className="admin-money">₹ {money(invoiceTotal(invoice))}</td>
                 <td><div className="admin-invoice-actions">
                   <button type="button" className="admin-button admin-button-dark" onClick={() => onOpenInvoice(invoice.id)}>Open</button>
-                  <button type="button" className="admin-button admin-button-danger" disabled={deletingInvoiceId !== null} onClick={() => removeInvoice(invoice)}>{deletingInvoiceId === invoice.id ? "Deleting…" : "Delete"}</button>
+                  <button type="button" className="admin-button admin-button-danger" disabled={deletingInvoiceId !== null || deletingAllInvoices} onClick={() => removeInvoice(invoice)}>{deletingInvoiceId === invoice.id ? "Deleting…" : "Delete"}</button>
                 </div></td>
               </tr>)}
               {filteredInvoices.length === 0 && <tr><td colSpan="6" className="admin-empty">{invoices.length ? "No invoices match your search." : "No saved invoices yet."}</td></tr>}

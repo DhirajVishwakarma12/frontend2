@@ -175,6 +175,18 @@
   max-width: 340px;
 }
 
+.admin-invoice-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: min(100%, 520px);
+}
+
+.admin-invoice-tools input {
+  flex: 1;
+}
+
 .admin-table-wrap {
   overflow: auto;
 }
@@ -430,6 +442,16 @@
   }
 
   .admin-section-heading > input {
+    max-width: none;
+  }
+
+  .admin-invoice-tools {
+    align-items: stretch;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .admin-invoice-tools input {
     max-width: none;
   }
 

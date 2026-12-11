@@ -26,6 +26,10 @@ export function deleteInvoice(invoiceId) {
   return request(`${INVOICES_URL}/${encodeURIComponent(invoiceId)}`, { method: "DELETE" });
 }
 
+export function deleteAllInvoices() {
+  return request(INVOICES_URL, { method: "DELETE" });
+}
+
 export function createInvoice(data) {
   return request(INVOICES_URL, { method: "POST", body: JSON.stringify(data) });
 }

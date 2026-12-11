@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -159,6 +159,39 @@ ipcMain.handle("setup:save-settings", async (event, data) => {
   } catch (error) {
     return { ok: false, message: error.message };
   }
+});
+
+ipcMain.handle("invoice:save-and-open-pdf", async (event, requestedFileName, pdfData) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents) {
+    throw new Error("Invoice window is not authorized.");
+  }
+  if (!(pdfData instanceof ArrayBuffer) && !ArrayBuffer.isView(pdfData)) {
+    throw new Error("The generated invoice PDF is invalid.");
+  }
+
+  const pdfBuffer = Buffer.isBuffer(pdfData)
+    ? pdfData
+    : ArrayBuffer.isView(pdfData)
+      ? Buffer.from(pdfData.buffer, pdfData.byteOffset, pdfData.byteLength)
+      : Buffer.from(pdfData);
+  if (pdfBuffer.subarray(0, 5).toString("ascii") !== "%PDF-") {
+    throw new Error("The generated invoice PDF is invalid.");
+  }
+
+  const safeFileName = path.basename(String(requestedFileName || "Invoice.pdf"))
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_");
+  const fileName = /\.pdf$/i.test(safeFileName) ? safeFileName : `${safeFileName}.pdf`;
+  const saveResult = await dialog.showSaveDialog(mainWindow, {
+    title: "Save invoice PDF",
+    defaultPath: path.join(app.getPath("documents"), fileName),
+    filters: [{ name: "PDF files", extensions: ["pdf"] }],
+  });
+  if (saveResult.canceled) return { cancelled: true };
+
+  await fs.promises.writeFile(saveResult.filePath, pdfBuffer);
+  const openError = await shell.openPath(saveResult.filePath);
+  if (openError) throw new Error(`The invoice PDF was saved but could not be opened: ${openError}`);
+  return { success: true };
 });
 
 function openSetupWindow() {
@@ -353,6 +386,7 @@ function createMainWindow() {
     show: false,
     title: "IET Billing System",
     webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -360,6 +394,12 @@ function createMainWindow() {
   });
   mainWindow.once("ready-to-show", () => mainWindow?.show());
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  mainWindow.webContents.on("before-input-event", (event, input) => {
+    if (input.control && !input.alt && !input.meta && input.key.toLowerCase() === "p") {
+      event.prevent();
+      mainWindow?.webContents.send("app:shortcut", "print");
+    }
+  });
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
