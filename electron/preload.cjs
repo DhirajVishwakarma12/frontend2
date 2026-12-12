@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld("desktopSetup", {
 });
 
 contextBridge.exposeInMainWorld("desktopPrint", {
-  saveAndOpenPdf: (fileName, pdfData) => ipcRenderer.invoke("invoice:save-and-open-pdf", fileName, pdfData),
+  printInvoicePdf: (pdfData) => ipcRenderer.invoke("invoice:print-pdf", pdfData),
   onShortcut: (callback) => {
     if (typeof callback !== "function") return () => {};
     const listener = (_event, shortcut) => callback(shortcut);

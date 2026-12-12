@@ -71,4 +71,4 @@ Workspace data is scoped to the authenticated user's ID. The first successful sa
 
 Users have one of two roles: `user` or `admin`. The configured bootstrap account (default email `admin@gmail.com`) is created as the admin when no admin account exists. Existing admin accounts are preserved across restarts. Regular users cannot change the admin email or password.
 
-The frontend uses relative `/api` requests. Vite proxies them to `http://localhost:4000` during development. The Electron desktop build serves the frontend and API on the same local origin.
+The frontend uses relative `/api` requests. During development, Vite proxies them to the backend port configured in `backend/.env` (`4000` by default). The Electron desktop build serves the frontend and API on the same local origin.

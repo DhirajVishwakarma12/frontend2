@@ -425,7 +425,7 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
           </label>
         </div>
       </div>
-      <article className={`invoice-page compact-invoice${chargeSerialNumber > 10 ? " invoice-multipage" : ""}`}>
+      <article className={`invoice-page compact-invoice${chargeSerialNumber >= 10 ? " invoice-multipage" : ""}`}>
         <div className="invoice-company-watermark" aria-hidden="true">{COMPANY.name}</div>
         <header className="invoice-header">
           <div className="invoice-company-logo">

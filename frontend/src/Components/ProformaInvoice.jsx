@@ -478,7 +478,8 @@ function sumInvoiceRowHeights(rowHeights, startIndex, endIndex) {
 }
 
 function paginateInvoiceContinuationRows(rowHeights, regularCapacity, finalCapacity, firstIndex) {
-  for (let pageCount = 1; pageCount <= rowHeights.length; pageCount += 1) {
+  const minimumPageCount = Math.ceil(rowHeights.length / 10);
+  for (let pageCount = minimumPageCount; pageCount <= rowHeights.length; pageCount += 1) {
     const capacities = [
       ...Array.from({ length: pageCount - 1 }, () => regularCapacity),
       finalCapacity,
@@ -491,7 +492,7 @@ function paginateInvoiceContinuationRows(rowHeights, regularCapacity, finalCapac
       const isFinalPage = pageIndex === pageCount - 1;
       const remainingHeight = sumInvoiceRowHeights(rowHeights, startIndex, rowHeights.length);
       if (isFinalPage) {
-        if (remainingHeight > capacities[pageIndex]) {
+        if (rowHeights.length - startIndex > 10 || remainingHeight > capacities[pageIndex]) {
           failed = true;
           break;
         }
@@ -510,8 +511,9 @@ function paginateInvoiceContinuationRows(rowHeights, regularCapacity, finalCapac
       let bestEndIndex = -1;
       let bestDifference = Infinity;
       let currentHeight = 0;
+      const maxEndIndex = Math.min(startIndex + 10, rowHeights.length);
 
-      for (let endIndex = startIndex + 1; endIndex <= rowHeights.length; endIndex += 1) {
+      for (let endIndex = startIndex + 1; endIndex <= maxEndIndex; endIndex += 1) {
         currentHeight += rowHeights[endIndex - 1];
         if (currentHeight > capacities[pageIndex]) break;
         const rowsLeft = rowHeights.length - endIndex;
@@ -665,6 +667,8 @@ async function createInvoicePdfBlob(invoicePages, title, html2canvas, jsPDF) {
     const firstPageStart = rowRanges[0]?.top || headerTop + headerHeight;
     const firstPageCapacity = pageSliceHeight - firstPageStart - bottomMargin;
     const firstPageFinalCapacity = firstPageCapacity - footerHeight;
+    const continuationCapacity = pageSliceHeight - continuationHeader.height - headerHeight - bottomMargin;
+    const finalCapacity = continuationCapacity - footerHeight;
     let pageLayouts;
 
     if (rowHeights.length <= 10 && sumInvoiceRowHeights(rowHeights, 0, rowHeights.length) <= firstPageFinalCapacity) {
@@ -678,7 +682,18 @@ async function createInvoicePdfBlob(invoicePages, title, html2canvas, jsPDF) {
       ) {
         firstPageEnd += 1;
       }
-      if (rowHeights.length > 10 && firstPageEnd === 0) {
+      if (rowHeights.length <= 10 && firstPageEnd === rowHeights.length) {
+        while (
+          firstPageEnd > 0
+          && (
+            sumInvoiceRowHeights(rowHeights, 0, firstPageEnd - 1) > firstPageCapacity
+            || sumInvoiceRowHeights(rowHeights, firstPageEnd - 1, rowHeights.length) > finalCapacity
+          )
+        ) {
+          firstPageEnd -= 1;
+        }
+      }
+      if (rowHeights.length > 0 && firstPageEnd === 0) {
         throw new RangeError("An invoice item row is too tall to fit on the first A4 page.");
       }
       pageLayouts = [{
@@ -687,8 +702,6 @@ async function createInvoicePdfBlob(invoicePages, title, html2canvas, jsPDF) {
         includesFooter: false,
       }];
       if (firstPageEnd < rowHeights.length) {
-        const continuationCapacity = pageSliceHeight - continuationHeader.height - headerHeight - bottomMargin;
-        const finalCapacity = continuationCapacity - footerHeight;
         pageLayouts.push(...paginateInvoiceContinuationRows(
           rowHeights.slice(firstPageEnd),
           continuationCapacity,
@@ -1283,7 +1296,7 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
     if (printInProgressRef.current || exportingInvoices) return;
     if (!validate()) return;
     printInProgressRef.current = true;
-    setInvoicePrintStatus("Saving invoice and preparing the print-ready PDF…");
+    setInvoicePrintStatus("Saving invoice and preparing the print dialog…");
     setInvoiceSaveError("");
     try {
       const { invoices } = await getInvoices();
@@ -1317,12 +1330,12 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
       ]);
       const fileName = invoiceFileName({ form, charges }, 0);
       const pdfBlob = await createInvoicePdfBlob(invoicePages, fileName, html2canvas, jsPDF);
-      if (window.desktopPrint?.saveAndOpenPdf) {
-        setInvoicePrintStatus("Choose where to save the invoice PDF…");
-        const result = await window.desktopPrint.saveAndOpenPdf(fileName, await pdfBlob.arrayBuffer());
-        if (result.cancelled) return;
+      setInvoicePrintStatus("Opening the print dialog…");
+      if (window.desktopPrint?.printInvoicePdf) {
+        const printResult = await window.desktopPrint.printInvoicePdf(await pdfBlob.arrayBuffer());
+        if (printResult.cancelled) return;
+        if (!printResult.success) throw new Error("The invoice could not be printed.");
       } else {
-        setInvoicePrintStatus("Opening the print dialog…");
         await printInvoicePdfBlob(pdfBlob);
       }
     } catch (error) {

@@ -1,5 +1,4 @@
 
-import cors from "cors";
 import cookieParser from "cookie-parser";
 import express from "express";
 import helmet from "helmet";
@@ -27,17 +26,29 @@ if (env.trustProxy) {
 app.use(helmet());
 
 // CORS configuration
-app.use(cors({
-  origin(origin, callback) {
-    if (!origin) {
-      return callback(null, true);
+app.use((request, response, next) => {
+  const origin = request.get("origin");
+  const sameOrigin = origin === `${request.protocol}://${request.get("host")}`;
+
+  if (!origin || sameOrigin || env.frontendOrigins.includes(origin)) {
+    if (origin) {
+      response.set("Access-Control-Allow-Origin", origin);
+      response.set("Vary", "Origin");
     }
-    callback(null, env.frontendOrigins.includes(origin));
-  },
-  credentials: true,
-  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
-}));
+    response.set("Access-Control-Allow-Credentials", "true");
+    response.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    response.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+
+    if (request.method === "OPTIONS") {
+      return response.sendStatus(204);
+    }
+    return next();
+  }
+
+  const error = new Error("Origin not allowed.");
+  error.status = 403;
+  return next(error);
+});
 
 // Parse JSON requests
 app.use(

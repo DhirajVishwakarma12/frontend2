@@ -1,9 +1,10 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage } = require("electron");
 const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const net = require("node:net");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 
 const appRoot = path.resolve(__dirname, "..");
 const configPath = () => path.join(app.getPath("userData"), "settings.dat");
@@ -161,37 +162,55 @@ ipcMain.handle("setup:save-settings", async (event, data) => {
   }
 });
 
-ipcMain.handle("invoice:save-and-open-pdf", async (event, requestedFileName, pdfData) => {
+ipcMain.handle("invoice:print-pdf", async (event, pdfData) => {
   if (!mainWindow || event.sender !== mainWindow.webContents) {
     throw new Error("Invoice window is not authorized.");
   }
-  if (!(pdfData instanceof ArrayBuffer) && !ArrayBuffer.isView(pdfData)) {
-    throw new Error("The generated invoice PDF is invalid.");
-  }
-
   const pdfBuffer = Buffer.isBuffer(pdfData)
     ? pdfData
     : ArrayBuffer.isView(pdfData)
       ? Buffer.from(pdfData.buffer, pdfData.byteOffset, pdfData.byteLength)
-      : Buffer.from(pdfData);
-  if (pdfBuffer.subarray(0, 5).toString("ascii") !== "%PDF-") {
+      : pdfData instanceof ArrayBuffer
+        ? Buffer.from(pdfData)
+        : null;
+  if (!pdfBuffer || pdfBuffer.subarray(0, 5).toString("ascii") !== "%PDF-") {
     throw new Error("The generated invoice PDF is invalid.");
   }
 
-  const safeFileName = path.basename(String(requestedFileName || "Invoice.pdf"))
-    .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_");
-  const fileName = /\.pdf$/i.test(safeFileName) ? safeFileName : `${safeFileName}.pdf`;
-  const saveResult = await dialog.showSaveDialog(mainWindow, {
-    title: "Save invoice PDF",
-    defaultPath: path.join(app.getPath("documents"), fileName),
-    filters: [{ name: "PDF files", extensions: ["pdf"] }],
-  });
-  if (saveResult.canceled) return { cancelled: true };
-
-  await fs.promises.writeFile(saveResult.filePath, pdfBuffer);
-  const openError = await shell.openPath(saveResult.filePath);
-  if (openError) throw new Error(`The invoice PDF was saved but could not be opened: ${openError}`);
-  return { success: true };
+  const tempFilePath = path.join(app.getPath("temp"), `iet-invoice-${crypto.randomBytes(16).toString("hex")}.pdf`);
+  await fs.promises.writeFile(tempFilePath, pdfBuffer, { flag: "wx", mode: 0o600 });
+  let printWindow;
+  try {
+    printWindow = new BrowserWindow({
+      show: false,
+      parent: mainWindow,
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+    await printWindow.loadURL(pathToFileURL(tempFilePath).href);
+    return await new Promise((resolve, reject) => {
+      printWindow.webContents.print({
+        silent: false,
+        printBackground: true,
+        pageSize: "A4",
+        margins: { marginType: "none" },
+      }, (success, failureReason) => {
+        if (success) {
+          resolve({ success: true });
+        } else if (failureReason?.toLowerCase().includes("cancel")) {
+          resolve({ cancelled: true });
+        } else {
+          reject(new Error(failureReason || "The invoice could not be printed."));
+        }
+      });
+    });
+  } finally {
+    if (printWindow && !printWindow.isDestroyed()) printWindow.destroy();
+    await fs.promises.rm(tempFilePath, { force: true });
+  }
 });
 
 function openSetupWindow() {

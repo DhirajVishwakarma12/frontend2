@@ -7,13 +7,13 @@ Billing workspace for creating, reviewing, and printing proforma invoices.
 The Windows installer is generated at:
 
 ```text
-release/squirrel-installer/IET Billing System Setup 1.0.0.exe
+release/squirrel-installer/IET Billing System Setup 1.0.4.exe
 ```
 
 To install it on another Windows device:
 
 1. Copy or download the Setup `.exe` to that device.
-2. Double-click **IET Billing System Setup 1.0.0.exe** and allow setup to finish.
+2. Double-click **IET Billing System Setup 1.0.4.exe** and allow setup to finish.
 3. Open **IET Billing System** from the Start menu.
 4. On first launch, enter the hosted MongoDB connection details if prompted.
 
