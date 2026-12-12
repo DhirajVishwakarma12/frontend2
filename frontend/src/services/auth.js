@@ -1,7 +1,9 @@
+import { apiUrl } from "./apiUrl.js";
+
 const AUTH_URL = "/api/auth";
 
 async function request(path, options = {}) {
-  const response = await fetch(`${AUTH_URL}${path}`, {
+  const response = await fetch(apiUrl(`${AUTH_URL}${path}`), {
     ...options,
     credentials: "include",
     headers: {

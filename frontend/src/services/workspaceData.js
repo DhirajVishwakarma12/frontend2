@@ -1,3 +1,5 @@
+import { apiUrl } from "./apiUrl.js";
+
 const WORKSPACE_DATA_URL = "/api/workspace-data";
 const WORKSPACE_CACHE_KEYS = {
   currencies: "white-star-currency-rates",
@@ -8,7 +10,7 @@ const WORKSPACE_CACHE_KEYS = {
 };
 
 async function request(path = "", options = {}) {
-  const response = await fetch(`${WORKSPACE_DATA_URL}${path}`, {
+  const response = await fetch(apiUrl(`${WORKSPACE_DATA_URL}${path}`), {
     ...options,
     credentials: "include",
     headers: {

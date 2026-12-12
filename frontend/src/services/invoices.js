@@ -1,7 +1,9 @@
+import { apiUrl } from "./apiUrl.js";
+
 const INVOICES_URL = "/api/invoices";
 
 async function request(url, options = {}) {
-  const response = await fetch(url, {
+  const response = await fetch(apiUrl(url), {
     ...options,
     credentials: "include",
     headers: {
