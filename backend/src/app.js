@@ -1,12 +1,12 @@
 
 import cookieParser from "cookie-parser";
+import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import mongoose from "mongoose";
 import path from "node:path";
 
 import { env } from "./config/env.js";
-import { connectDatabase } from "./config/database.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 
 import authRoutes from "./routes/authRoutes.js";
@@ -23,32 +23,54 @@ if (env.trustProxy) {
   app.set("trust proxy", 1);
 }
 
-app.use(helmet());
-
 // CORS configuration
-app.use((request, response, next) => {
-  const origin = request.get("origin");
-  const sameOrigin = origin === `${request.protocol}://${request.get("host")}`;
+const allowedOrigins = new Set(
+  [
+    ...env.frontendOrigins,
+    "https://billsystem-fron.vercel.app",
+    "http://localhost:5173",
+  ].map((origin) => origin.trim().replace(/\/$/, ""))
+);
 
-  if (!origin || sameOrigin || env.frontendOrigins.includes(origin)) {
-    if (origin) {
-      response.set("Access-Control-Allow-Origin", origin);
-      response.set("Vary", "Origin");
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.has(origin.replace(/\/$/, ""))) {
+      return callback(null, true);
     }
-    response.set("Access-Control-Allow-Credentials", "true");
-    response.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-    response.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
-    if (request.method === "OPTIONS") {
-      return response.sendStatus(204);
-    }
-    return next();
-  }
+    console.error("CORS blocked origin:", origin);
 
-  const error = new Error("Origin not allowed.");
-  error.status = 403;
-  return next(error);
-});
+    const error = new Error(`Origin not allowed: ${origin}`);
+    error.status = 403;
+    return callback(error);
+  },
+
+  credentials: true,
+
+  methods: [
+    "GET",
+    "HEAD",
+    "POST",
+    "PUT",
+    "PATCH",
+    "DELETE",
+    "OPTIONS",
+  ],
+
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization",
+    "X-Requested-With",
+  ],
+
+  optionsSuccessStatus: 204,
+};
+
+// IMPORTANT: CORS must run before Helmet and all other middleware.
+app.use(cors(corsOptions));
+
+// Security headers
+app.use(helmet());
 
 // Parse JSON requests
 app.use(
@@ -64,9 +86,12 @@ app.use(cookieParser());
 // Health check
 app.get("/api/health", (_request, response) => {
   const databaseConnected = mongoose.connection.readyState === 1;
+
   response.status(databaseConnected ? 200 : 503).json({
     status: databaseConnected ? "ok" : "unavailable",
-    message: databaseConnected ? "Billing API is running" : "Billing database is unavailable",
+    message: databaseConnected
+      ? "Billing API is running"
+      : "Billing database is unavailable",
   });
 });
 
@@ -76,14 +101,20 @@ app.use("/api/users", userRoutes);
 app.use("/api/workspace-data", workspaceDataRoutes);
 app.use("/api/invoices", invoiceRoutes);
 
+// API not found
 app.use("/api", notFound);
 
+// Serve frontend if configured
 if (env.frontendDistDir) {
   app.use(express.static(env.frontendDistDir));
+
   app.get(/.*/, (_request, response, next) => {
-    response.sendFile(path.join(env.frontendDistDir, "index.html"), (error) => {
-      if (error) next(error);
-    });
+    response.sendFile(
+      path.join(env.frontendDistDir, "index.html"),
+      (error) => {
+        if (error) next(error);
+      }
+    );
   });
 }
 

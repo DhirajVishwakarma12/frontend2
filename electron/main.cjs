@@ -7,6 +7,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
 const appRoot = path.resolve(__dirname, "..");
+const desktopPort = 41783;
 const configPath = () => path.join(app.getPath("userData"), "settings.dat");
 const logPath = () => path.join(app.getPath("userData"), "backend.log");
 const packagedPath = (...parts) => path.join(process.resourcesPath, ...parts);
@@ -253,9 +254,8 @@ function getAvailablePort() {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close((error) => error ? reject(error) : resolve(address.port));
+    server.listen(desktopPort, "127.0.0.1", () => {
+      server.close((error) => error ? reject(error) : resolve(desktopPort));
     });
   });
 }
@@ -413,6 +413,9 @@ function createMainWindow() {
   });
   mainWindow.once("ready-to-show", () => mainWindow?.show());
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  mainWindow.webContents.on("will-navigate", (event, navigationUrl) => {
+    if (new URL(navigationUrl).origin !== backendUrl) event.preventDefault();
+  });
   mainWindow.webContents.on("before-input-event", (event, input) => {
     if (input.control && !input.alt && !input.meta && input.key.toLowerCase() === "p") {
       event.prevent();
@@ -482,7 +485,11 @@ app.on("window-all-closed", () => {
 });
 
 app.on("activate", () => {
-  if (mainWindow) mainWindow.show();
+  if (mainWindow) {
+    mainWindow.show();
+  } else {
+    createMainWindow();
+  }
 });
 
 app.on("before-quit", (event) => {

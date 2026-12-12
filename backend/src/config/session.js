@@ -8,8 +8,8 @@ export const TOKEN_AUDIENCE = "billing-system-frontend";
 export const cookieOptions = Object.freeze({
   httpOnly: true,
   secure: env.isProduction,
-  sameSite: "lax",
-  partitioned: false,
+  sameSite: env.isProduction ? "none" : "lax",
+  partitioned: env.isProduction,
   path: "/",
   maxAge: SESSION_TTL_SECONDS * 1000,
 });
