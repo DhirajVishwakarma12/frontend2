@@ -666,12 +666,11 @@ async function createInvoicePdfBlob(invoicePages, title, html2canvas, jsPDF) {
     );
     const firstPageStart = rowRanges[0]?.top || headerTop + headerHeight;
     const firstPageCapacity = pageSliceHeight - firstPageStart - bottomMargin;
-    const firstPageFinalCapacity = firstPageCapacity - footerHeight;
     const continuationCapacity = pageSliceHeight - continuationHeader.height - headerHeight - bottomMargin;
     const finalCapacity = continuationCapacity - footerHeight;
     let pageLayouts;
 
-    if (rowHeights.length <= 10 && sumInvoiceRowHeights(rowHeights, 0, rowHeights.length) <= firstPageFinalCapacity) {
+    if (rowHeights.length <= 10) {
       pageLayouts = [{ startIndex: 0, endIndex: rowHeights.length, includesFooter: true }];
     } else {
       const maxFirstPageRows = rowHeights.length > 10 ? 10 : rowHeights.length;
