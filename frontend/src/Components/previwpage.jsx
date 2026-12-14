@@ -468,8 +468,8 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
             <EditableText className="invoice-right-address buyer-address-edit" value={form.customerAddress} onChange={updateField("customerAddress")} multiline error={errors.customerAddress} />
             <div className="invoice-gstin-gap" aria-hidden="true" />
             <div className="invoice-invisible-row" aria-hidden="true" />
-            <div className="invoice-right-row invoice-aligned-row"><strong>Invoice Date</strong><span><EditableText value={dateForPrint(form.date)} onChange={(value) => updateField("date")(normalizeDateInput(value))} error={errors.date} /></span></div>
             <div className="invoice-right-row invoice-aligned-row"><strong>Invoice No</strong><span><EditableText value={form.proformaNo} onChange={updateField("proformaNo")} error={errors.proformaNo} /></span></div>
+            <div className="invoice-right-row invoice-aligned-row"><strong>Invoice Date</strong><span><EditableText value={dateForPrint(form.date)} onChange={(value) => updateField("date")(normalizeDateInput(value))} error={errors.date} /></span></div>
             <div className="invoice-right-row"><strong>Volume</strong><span className="volume-container-value"><EditableText className="volume-value" value={form.volume} onChange={updateField("volume")} numeric error={errors.volume} /><span className="invoice-inline-x">X</span><EditableText className="container-type-value" value={formatContainerType(form.containerType)} onChange={updateField("containerType")} /></span></div>
             <label className="invoice-right-row invoice-document-selector screen-only"><strong>Document</strong><select className="shipping-document-select" value={form.shippingDocumentType || "shippingBill"} onChange={(event) => {
               const details = event.currentTarget.closest(".invoice-extra-details");
