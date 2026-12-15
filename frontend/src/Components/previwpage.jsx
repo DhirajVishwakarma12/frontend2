@@ -397,6 +397,12 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
   const missingExchangeRates = calculatedCharges.filter((row) =>
     row.currency !== "INR" && (!Number.isFinite(Number(row.exchangeRate)) || Number(row.exchangeRate) <= 0)
   ).length;
+  const formatExchangeRate = (value) => {
+    const exchangeRate = Number(value);
+    return Number.isFinite(exchangeRate) && exchangeRate > 0
+      ? exchangeRate.toFixed(2).replace(/0$/, "")
+      : "Not set";
+  };
   let chargeSerialNumber = 0;
   const chargeRows = calculatedCharges.map((row, rowIndex) => {
     const isEmpty = !row.description.trim() && !row.sac.trim()
@@ -408,10 +414,6 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
       serialNumber: isEmpty ? "" : ++chargeSerialNumber,
     };
   });
-  const exchangeRates = currencySettings
-    .filter((currency) => currency.code !== "INR" && Number.isFinite(Number(currency.inrValue)) && Number(currency.inrValue) > 0)
-    .map((currency) => `1 ${currency.code} = ${money(currency.inrValue)} INR`);
-
   return (
     <section className="preview-column">
       <div className="preview-heading">
@@ -494,7 +496,7 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
           <thead>
             <tr>
               <th rowSpan="2" className="col-sr">SrNo.</th><th rowSpan="2" className="col-desc">Description</th><th rowSpan="2" className="col-sac">SAC</th>
-              <th rowSpan="2" className="col-qty">Qty</th><th rowSpan="2" className="col-curr">Curr</th><th rowSpan="2" className="col-rate">Rate</th><th rowSpan="2" className="col-amount taxable-amount">Amount (INR)</th>
+              <th rowSpan="2" className="col-qty">Qty</th><th rowSpan="2" className="col-curr">Curr</th><th rowSpan="2" className="col-roe">ROE</th><th rowSpan="2" className="col-rate">Rate</th><th rowSpan="2" className="col-amount taxable-amount">Amount (INR)</th>
               {form.taxMode === "intra" ? <><th colSpan="2">CGST</th><th colSpan="2">SGST</th></> : <th colSpan="2">IGST</th>}
               <th rowSpan="2" className="col-total">Total (INR)</th>
             </tr>
@@ -520,10 +522,8 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
                       {currencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
                     </select>
                     <span className="invoice-currency-print">{row.currency}</span>
-                    {row.currency !== "INR" && (
-                      <span className="invoice-fx-entry">1 {row.currency} = {Number(row.exchangeRate) > 0 ? money(row.exchangeRate) : "Not set"} INR</span>
-                    )}
                   </td>
+                  <td className="num roe-cell">{formatExchangeRate(row.exchangeRate)}</td>
                   <td className="num"><EditableText value={formatRate(row.rateText)} onChange={(value) => updateCharge(row.id, "rate", value.replace(/,/g, ""))} error={errors[`charge-${row.id}-rate`]} onEnter={rowIndex === chargeRows.length - 1 && canAddCharge ? addCharge : undefined} /></td><td className="num taxable-amount">{money(row.amount)}</td>
                   {form.taxMode === "intra" ? <><td className="center">{row.gstRate / 2}%</td><td className="num">{money(row.cgst)}</td><td className="center">{row.gstRate / 2}%</td><td className="num">{money(row.sgst)}</td></> : <><td className="center">{row.gstRate}%</td><td className="num">{money(row.igst)}</td></>}
                   <td className="num">{money(row.total)}</td>
@@ -537,12 +537,12 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
 
         <div className="invoice-bottom-section">
           <div className={`invoice-table-continuation${form.taxMode === "inter" ? " interstate" : ""}`} aria-hidden="true">
-            {Array.from({ length: form.taxMode === "inter" ? 10 : 12 }, (_, index) => <span key={index} />)}
+            {Array.from({ length: form.taxMode === "inter" ? 11 : 13 }, (_, index) => <span key={index} />)}
           </div>
           <div className="invoice-print-footer">
             <div className={`invoice-taxable-summary${form.taxMode === "inter" ? " interstate" : ""}`}>
               <div className={`invoice-taxable-summary-lines${form.taxMode === "inter" ? " interstate" : ""}`} aria-hidden="true">
-                {Array.from({ length: form.taxMode === "inter" ? 10 : 12 }, (_, index) => <span key={index} />)}
+                {Array.from({ length: form.taxMode === "inter" ? 11 : 13 }, (_, index) => <span key={index} />)}
               </div>
               <span className="invoice-taxable-label">Taxable Amount :&nbsp; {money(totals.taxable)}</span>
               <span className="num taxable-amount">{money(totals.taxable)}</span>
@@ -558,8 +558,7 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
               <span className="num">{money(totals.total)}</span>
             </div>
             <div className="invoice-currency-note">
-              {exchangeRates.map((rate) => <span className="invoice-exchange-rate" key={rate}>{rate}</span>)}
-              {missingExchangeRates > 0 && <strong className="currency-fx-warning screen-only">Enter the INR exchange rate in the currency column for {missingExchangeRates} foreign-currency charge(s) before printing.</strong>}
+              {missingExchangeRates > 0 && <strong className="currency-fx-warning screen-only">Enter the INR exchange rate in Currencies settings for {missingExchangeRates} foreign-currency charge(s) before printing.</strong>}
             </div>
             <div className="invoice-total-strip"><span>{amountInWords(totals.total)}</span><strong>Total Amount&nbsp;&nbsp; ₹ &nbsp;{money(totals.total)}</strong></div>
 

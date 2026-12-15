@@ -1271,7 +1271,7 @@
 }
 
 .invoice-charges .col-desc {
-  width: 25.5%;
+  width: 23%;
 }
 
 .invoice-charges .col-sac {
@@ -1279,23 +1279,27 @@
 }
 
 .invoice-charges .col-qty {
-  width: 5.7%;
+  width: 5.2%;
 }
 
 .invoice-charges .col-curr {
-  width: 6.5%;
+  width: 6%;
+}
+
+.invoice-charges .col-roe {
+  width: 5.5%;
 }
 
 .invoice-charges .col-rate {
-  width: 8.1%;
+  width: 7.1%;
 }
 
 .invoice-charges .col-amount {
-  width: 8.8%;
+  width: 9.3%;
 }
 
 .invoice-charges .col-total {
-  width: 10.3%;
+  width: 8.8%;
 }
 
 .invoice-charges th {
@@ -1372,6 +1376,12 @@
 
 .invoice-charges .center {
   text-align: center;
+}
+
+.invoice-charges .roe-cell {
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .invoice-currency-select {
@@ -1468,13 +1478,13 @@
 
 .invoice-taxable-summary {
   display: grid;
-  grid-template-columns: 4.5% 25.5% 6.2% 5.7% 6.5% 8.1% 8.8% repeat(4, 6.1%) 10.3%;
+  grid-template-columns: 4.5% 23% 6.2% 5.2% 6% 5.5% 7.1% 9.3% repeat(4, 6.1%) 8.8%;
   min-height: 6mm;
   border: 1px solid #666;
 }
 
 .invoice-taxable-summary.interstate {
-  grid-template-columns: 4.5% 25.5% 6.2% 5.7% 6.5% 8.1% 8.8% 12.2% 12.2% 10.3%;
+  grid-template-columns: 4.5% 23% 6.2% 5.2% 6% 5.5% 7.1% 9.3% 10.5% 10.5% 12.2%;
 }
 
 .invoice-taxable-summary-lines {
@@ -1496,7 +1506,7 @@
 }
 
 .invoice-taxable-summary .invoice-taxable-label {
-  grid-column: span 6;
+  grid-column: span 7;
   justify-content: flex-start;
   text-align: left;
 }
@@ -2301,11 +2311,11 @@
     flex: 1 1 auto;
     min-height: 0;
     width: 100%;
-    grid-template-columns: 4.5% 25.5% 6.2% 5.7% 6.5% 8.1% 8.8% repeat(4, 6.1%) 10.3%;
+    grid-template-columns: 4.5% 23% 6.2% 5.2% 6% 5.5% 7.1% 9.3% repeat(4, 6.1%) 8.8%;
   }
 
   .invoice-page .invoice-table-continuation.interstate {
-    grid-template-columns: 4.5% 25.5% 6.2% 5.7% 6.5% 8.1% 8.8% 12.2% 12.2% 10.3%;
+    grid-template-columns: 4.5% 23% 6.2% 5.2% 6% 5.5% 7.1% 9.3% 10.5% 10.5% 12.2%;
   }
 
   .invoice-page .invoice-table-continuation span {
@@ -2336,12 +2346,12 @@
     bottom: 0;
     left: -1px;
     display: grid;
-    grid-template-columns: 4.5% 25.5% 6.2% 5.7% 6.5% 8.1% 8.8% repeat(4, 6.1%) 10.3%;
+    grid-template-columns: 4.5% 23% 6.2% 5.2% 6% 5.5% 7.1% 9.3% repeat(4, 6.1%) 8.8%;
     pointer-events: none;
   }
 
   .invoice-page .invoice-taxable-summary-lines.interstate {
-    grid-template-columns: 4.5% 25.5% 6.2% 5.7% 6.5% 8.1% 8.8% 12.2% 12.2% 10.3%;
+    grid-template-columns: 4.5% 23% 6.2% 5.2% 6% 5.5% 7.1% 9.3% 10.5% 10.5% 12.2%;
   }
 
   .invoice-page .invoice-taxable-summary-lines span {
@@ -2353,15 +2363,15 @@
     border-right: 0;
   }
 
-  .invoice-page .invoice-taxable-summary-lines span:nth-child(7),
-  .invoice-page .invoice-taxable-summary-lines span:nth-child(9),
-  .invoice-page .invoice-taxable-summary-lines span:nth-child(11) {
+  .invoice-page .invoice-taxable-summary-lines span:nth-child(8),
+  .invoice-page .invoice-taxable-summary-lines span:nth-child(10),
+  .invoice-page .invoice-taxable-summary-lines span:nth-child(12) {
     border-left: 1px solid #666 !important;
     border-right: 1px solid #666 !important;
   }
 
-  .invoice-page .invoice-taxable-summary-lines.interstate span:nth-child(7),
-  .invoice-page .invoice-taxable-summary-lines.interstate span:nth-child(9) {
+  .invoice-page .invoice-taxable-summary-lines.interstate span:nth-child(8),
+  .invoice-page .invoice-taxable-summary-lines.interstate span:nth-child(10) {
     border-left: 1px solid #666 !important;
     border-right: 1px solid #666 !important;
   }
