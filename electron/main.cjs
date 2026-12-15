@@ -416,12 +416,6 @@ function createMainWindow() {
   mainWindow.webContents.on("will-navigate", (event, navigationUrl) => {
     if (new URL(navigationUrl).origin !== backendUrl) event.preventDefault();
   });
-  mainWindow.webContents.on("before-input-event", (event, input) => {
-    if (input.control && !input.alt && !input.meta && input.key.toLowerCase() === "p") {
-      event.prevent();
-      mainWindow?.webContents.send("app:shortcut", "print");
-    }
-  });
   mainWindow.on("closed", () => {
     mainWindow = null;
   });

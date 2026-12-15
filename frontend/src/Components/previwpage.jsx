@@ -9,6 +9,26 @@ const formatContainerType = (value) => String(value || "")
   .replace(/^(\d+)'?\s*GP$/i, "$1FT")
   .replace(/['\s]/g, "");
 
+const removeInvoiceAddressEmail = (value, email) => {
+  const address = String(value || "");
+  if (!email) return address;
+
+  const emailSuffix = ` Email: ${email}`;
+  if (address.endsWith(emailSuffix)) return address.slice(0, -emailSuffix.length);
+  if (address === `Email: ${email}`) return "";
+  return address;
+};
+
+const addInvoiceAddressEmail = (value, email) => {
+  const address = removeInvoiceAddressEmail(value, email);
+  if (!email) return address;
+
+  const lineBreak = address.lastIndexOf("\n");
+  const prefix = lineBreak < 0 ? "" : address.slice(0, lineBreak + 1);
+  const lastLine = (lineBreak < 0 ? address : address.slice(lineBreak + 1)).trimEnd();
+  return `${prefix}${[lastLine, `Email: ${email}`].filter(Boolean).join(" ")}`;
+};
+
 const formatRate = (value) => {
   const rawValue = String(value ?? "").trim();
   if (!rawValue) return "";
@@ -343,7 +363,7 @@ function EditableText({ value, onChange, className = "", multiline = false, nume
       onChange(startingValueRef.current);
       setEditing(false);
       setDraft(startingValueRef.current);
-    } else if (event.key === "Enter" && (!multiline || event.ctrlKey)) {
+    } else if (event.key === "Enter" && !multiline) {
       event.preventDefault();
       if (onEnter) onEnter();
       else focusInvoiceField(event.currentTarget, 1);
@@ -397,6 +417,24 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
   const missingExchangeRates = calculatedCharges.filter((row) =>
     row.currency !== "INR" && (!Number.isFinite(Number(row.exchangeRate)) || Number(row.exchangeRate) <= 0)
   ).length;
+  const shipperName = String(form.shipper || "").trim().toLowerCase();
+  const selectedShipper = shipperName && customers.find((customer) =>
+    customer.name?.trim().toLowerCase() === shipperName
+  );
+  const shipperEmail = selectedShipper?.email?.trim() || "";
+  const invoiceShipperAddress = addInvoiceAddressEmail(form.shipperAddress, shipperEmail);
+  const updateShipperAddress = (value) => {
+    updateField("shipperAddress")(removeInvoiceAddressEmail(value, shipperEmail));
+  };
+  const buyerName = String(form.customerName || "").trim().toLowerCase();
+  const selectedBuyer = buyerName && buyers.find((buyer) =>
+    buyer.name?.trim().toLowerCase() === buyerName
+  );
+  const buyerEmail = selectedBuyer?.email?.trim() || "";
+  const invoiceBuyerAddress = addInvoiceAddressEmail(form.customerAddress, buyerEmail);
+  const updateBuyerAddress = (value) => {
+    updateField("customerAddress")(removeInvoiceAddressEmail(value, buyerEmail));
+  };
   const formatExchangeRate = (value) => {
     const exchangeRate = Number(value);
     return Number.isFinite(exchangeRate) && exchangeRate > 0
@@ -452,7 +490,7 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
         <section className="invoice-details-box">
           <div className="invoice-party-details">
             <div className="invoice-detail-row invoice-party-name-row"><strong>Shipper</strong><span><PartyPicker value={form.shipper} parties={customers} partyName="Shipper" addressClass="shipper-address-edit" onChange={updateField("shipper")} onSelectParty={onSelectShipper} /></span></div>
-            <EditableText className="customer-address-edit shipper-address-edit" value={form.shipperAddress} onChange={updateField("shipperAddress")} multiline />
+            <EditableText className="customer-address-edit shipper-address-edit" value={invoiceShipperAddress} onChange={updateShipperAddress} multiline />
             <div className="invoice-detail-row invoice-gstin-row"><strong>GSTIN</strong><span><EditableText value={form.customerGstin} onChange={updateField("customerGstin")} error={errors.customerGstin} /></span></div>
             <div className="invoice-gstin-gap" aria-hidden="true" />
             {[
@@ -467,7 +505,7 @@ const PreviewPage = ({ COMPANY, form, dateForPrint, calculatedCharges, money, to
           </div>
           <div className="invoice-extra-details">
             <div className="invoice-right-row invoice-buyer-row"><strong>Buyer</strong><span><PartyPicker value={form.customerName} parties={buyers} partyName="Buyer" addressClass="buyer-address-edit" onChange={updateField("customerName")} onSelectParty={onSelectBuyer} error={errors.customerName} /></span></div>
-            <EditableText className="invoice-right-address buyer-address-edit" value={form.customerAddress} onChange={updateField("customerAddress")} multiline error={errors.customerAddress} />
+            <EditableText className="invoice-right-address buyer-address-edit" value={invoiceBuyerAddress} onChange={updateBuyerAddress} multiline error={errors.customerAddress} />
             <div className="invoice-gstin-gap" aria-hidden="true" />
             <div className="invoice-invisible-row" aria-hidden="true" />
             <div className="invoice-right-row invoice-aligned-row"><strong>Invoice No</strong><span><EditableText value={form.proformaNo} onChange={updateField("proformaNo")} error={errors.proformaNo} /></span></div>

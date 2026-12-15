@@ -852,7 +852,6 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
   const exportQueueRef = useRef(null);
   const originalInvoiceRef = useRef(null);
   const printInProgressRef = useRef(false);
-  const printHandlerRef = useRef(null);
   const [page, setPage] = useState("invoice");
   const [activeInvoiceId, setActiveInvoiceId] = useState(invoiceId || null);
   const [invoiceReady, setInvoiceReady] = useState(false);
@@ -1388,37 +1387,8 @@ export default function ProformaInvoice({ mode = "view", onHome, onLogout, user,
     nextField?.focus();
   };
 
-  const handleWorkspaceShortcut = (event) => {
-    if (!event.ctrlKey || event.altKey || event.metaKey || event.repeat || invoiceBusy) return;
-    const key = event.key.toLowerCase();
-    if (key === "p") {
-      event.preventDefault();
-      handlePrint();
-      return;
-    }
-    const nextPage = key === "i"
-      ? (event.shiftKey ? "items" : "invoice")
-      : ({ c: "currencies", r: "rates", s: "shippers", b: "buyers" })[key];
-    if (!nextPage) return;
-
-    event.preventDefault();
-    setPage(nextPage);
-  };
-
-  useEffect(() => {
-    printHandlerRef.current = handlePrint;
-  });
-
-  useEffect(() => {
-    if (typeof window.desktopPrint?.onShortcut !== "function") return undefined;
-    return window.desktopPrint.onShortcut((shortcut) => {
-      if (shortcut === "print") printHandlerRef.current?.();
-    });
-  }, []);
-
   return (
     <div className="bill-app" aria-busy={invoiceBusy} onKeyDownCapture={(event) => {
-      handleWorkspaceShortcut(event);
       handleManagementArrowNavigation(event);
     }}>
       <header className="bill-toolbar">
